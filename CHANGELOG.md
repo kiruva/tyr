@@ -11,6 +11,14 @@ from the commit history by GitVersion and tagged by CI; see
 
 ### Added
 
+- **Markdown opens rendered in the viewer**, the way it reads: headings
+  underlined, paragraphs reflowed to the window (120 columns at most), bullets drawn, tables lined up with their
+  widest columns wrapped to fit, code blocks set apart, and the `**`, backticks and link syntax
+  taken away. `/` finds text as it reads, `m` shows the source, and `e` opens the editor on
+  the line you were reading.
+- **`?` in the viewer** lists every key it has for what is open — `p` and `t` for JSON, `m` for
+  Markdown, the tree's own keys over the tree — which the footer could not fit. The footer now
+  starts with `? help`, so a narrow window no longer cuts it off.
 - **Completion in the editor.** Once a word is two characters long a small list opens under it:
   the language's keywords, common commands and names (shell builtins and tools, Dockerfile
   instructions, compose, Kubernetes and Actions keys, Python and Go builtins), snippets, and

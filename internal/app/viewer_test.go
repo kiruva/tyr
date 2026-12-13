@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/kiruva/tyr/internal/mdrender"
 )
 
 // openIn writes a file, opens it in the viewer, and hands back the model.
@@ -249,5 +252,155 @@ func TestSplitLines(t *testing.T) {
 	}
 	if got := splitLines(nil); len(got) != 1 || got[0] != "" {
 		t.Errorf("an empty file split into %q", got)
+	}
+}
+
+// A Markdown file opens rendered, finds text in the rendering, and m goes to
+// the source; m again renders it.
+func TestViewerMarkdownToggle(t *testing.T) {
+	m := openIn(t, "README.md", "# Title\n\nSome **bold** words.\n\n| k | v |\n|---|---|\n| a | b |\n")
+
+	// A Markdown file opens rendered.
+	app := m.(Model)
+	if !app.viewer.markdown {
+		t.Fatal("a Markdown file did not open rendered")
+	}
+	view := app.View()
+	for _, want := range []string{"═════", "Some bold words.", "a │ b", "markdown"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the rendered view does not show %q:\n%s", want, view)
+		}
+	}
+	for _, gone := range []string{"# Title", "**bold**", "1 │"} {
+		if strings.Contains(view, gone) {
+			t.Errorf("the rendered view still shows %q:\n%s", gone, view)
+		}
+	}
+
+	// Search runs over the text as it reads, not over the source.
+	m = press(t, m, "/")
+	for _, r := range "bold words" {
+		m = press(t, m, string(r))
+	}
+	if got := len(m.(Model).viewer.matches); got != 1 {
+		t.Errorf("matches for %q in the rendering = %d, want 1", "bold words", got)
+	}
+	m = press(t, m, "esc")
+
+	m = press(t, m, "m")
+	app = m.(Model)
+	if app.viewer.markdown || !strings.Contains(app.View(), "# Title") {
+		t.Errorf("m did not go to the source:\n%s", app.View())
+	}
+	m = press(t, m, "m")
+	if !m.(Model).viewer.markdown {
+		t.Error("m again did not render it")
+	}
+}
+
+// e from the rendering opens the editor on the source line at the top of the
+// window.
+func TestViewerMarkdownEditOpensAtPlace(t *testing.T) {
+	var src strings.Builder
+	for i := 1; i <= 80; i++ {
+		fmt.Fprintf(&src, "## Section %d\n\nText of section %d.\n\n", i, i)
+	}
+	m := openIn(t, "long.md", src.String())
+	app := m.(Model)
+	lines := app.viewerLines()
+	row := -1
+	for i, l := range lines {
+		if l == "Section 40" {
+			row = i
+		}
+	}
+	if row < 0 {
+		t.Fatal("Section 40 is not in the rendering")
+	}
+	app.viewport.SetYOffset(row)
+	m = press(t, app, "e")
+	app = m.(Model)
+	if app.mode != modeEdit {
+		t.Fatalf("mode = %v, want modeEdit", app.mode)
+	}
+	if line, _ := app.editor.Cursor(); line != 157 { // "## Section 40" is line 4*39+1
+		t.Errorf("the editor opened on line %d, want 157", line)
+	}
+}
+
+// The rendering is for text: a binary file in hex says so instead.
+func TestViewerMarkdownRefusesHex(t *testing.T) {
+	m := openIn(t, "blob.md", "\x00\x01\x02binary")
+	if m.(Model).showingMarkdown() {
+		t.Error("a binary .md opened rendered rather than in hex")
+	}
+	m = press(t, m, "m")
+	app := m.(Model)
+	if app.showingMarkdown() || app.viewer.status != "markdown is for text" {
+		t.Errorf("markdown over hex: showing=%v status=%q", app.showingMarkdown(), app.viewer.status)
+	}
+}
+
+// On a wide window, rendered prose stops at markdownWidth columns.
+func TestViewerMarkdownWidthCap(t *testing.T) {
+	m := openIn(t, "README.md", strings.Repeat("word ", 100)+"\n")
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	for _, line := range m.(Model).viewerLines() {
+		if w := lipgloss.Width(line); w > markdownWidth {
+			t.Errorf("a rendered line is %d cells wide, past %d", w, markdownWidth)
+		}
+	}
+}
+
+// The theme's heading underline is kept only for headings that have no line
+// drawn under them; on the others it would stack a second line on the first.
+func TestMarkdownHeadingUnderline(t *testing.T) {
+	if markdownStyle(mdrender.Heading).GetUnderline() {
+		t.Error("a first or second level heading (and its drawn line) is underlined as well")
+	}
+	sub := markdownStyle(mdrender.Subheading)
+	if !sub.GetUnderline() {
+		t.Error("a third level heading lost its underline")
+	}
+	if _, plain := sub.GetForeground().(lipgloss.NoColor); !plain || sub.GetBold() {
+		t.Error("a third level heading is coloured or bold like the levels above it")
+	}
+}
+
+// ? lists the viewer's keys for what is open, and the next key only puts the
+// list away — q there does not close the viewer.
+func TestViewerHelp(t *testing.T) {
+	m := openIn(t, "data.json", `{"a": [1, 2]}`+"\n")
+	m = press(t, m, "?")
+	view := m.(Model).View()
+	for _, want := range []string{"viewer — keys", "pretty", "a tree to fold", "next / previous hit"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the help for JSON does not show %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "show it rendered") {
+		t.Error("the help for JSON offers the Markdown key")
+	}
+
+	m = press(t, m, "q")
+	app := m.(Model)
+	if app.mode != modeView || app.viewer.help {
+		t.Fatalf("q over the help: mode=%v help=%v, want the viewer back", app.mode, app.viewer.help)
+	}
+
+	// In the tree, ? lists the tree's keys.
+	m = press(t, m, "t")
+	m = press(t, m, "?")
+	if view := m.(Model).View(); !strings.Contains(view, "tree keys") || !strings.Contains(view, "jq path") {
+		t.Errorf("the help over the tree does not list its keys:\n%s", view)
+	}
+}
+
+// The help for Markdown has m in it, worded for the way the file is showing.
+func TestViewerHelpMarkdown(t *testing.T) {
+	m := openIn(t, "notes.md", "# Notes\n")
+	m = press(t, m, "?")
+	if view := m.(Model).View(); !strings.Contains(view, "show the source") || strings.Contains(view, "a tree to fold") {
+		t.Errorf("the help for rendered Markdown:\n%s", view)
 	}
 }

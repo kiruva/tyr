@@ -43,6 +43,7 @@ type loadedMsg struct {
 	target  editTarget  // where an edit is saved to
 	data    []byte      // for the editor
 	view    viewerState // for the viewer, already laid out
+	line    int         // the line the editor opens on, from 1; 0 is the top
 	err     error
 }
 
@@ -146,6 +147,9 @@ func (m Model) onLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 	text := string(msg.data)
 	first, _, _ := strings.Cut(text, "\n")
 	m.editor.SetText(text, syntax.DetectText(msg.title, first))
+	if msg.line > 1 {
+		m.editor.GoToTarget(min(msg.line, m.editor.Lines()), 1)
+	}
 	m.mode = modeEdit
 	return m, nil
 }

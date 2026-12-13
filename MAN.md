@@ -1143,8 +1143,10 @@ The pager has the four switches a pager is asked for:
 | `s`   | syntax highlighting                                                      |
 | `p`   | JSON prettified, one value to a line — the file is not touched           |
 | `t`   | JSON as a tree to fold (below)                                           |
-| `e`   | hand this file to the editor                                             |
+| `m`   | Markdown: its source, or rendered again (below)                          |
+| `e`   | hand this file to the editor, on the line at the top of the window       |
 | `q`   | close (`Esc` clears the search first, if there is one)                   |
+| `?`   | every key the viewer has for what is open; any key puts the list away    |
 
 Everything the pager draws is built from the bytes it was handed, so each of those is a
 re-render rather than a re-read — which is why **a binary file opens instead of being
@@ -1162,6 +1164,7 @@ and array summed up (`{12 keys}`, `[340 items]`) and each value as written. In i
 | `/`, `n` `N`         | find in keys and values, closed nodes included; next, previous  |
 | `y`                  | copy the row's jq path, such as `.deps["odd key"][3]`           |
 | `t`                  | back to the text, the tree kept as you left it                  |
+| `?`                  | these keys                                                      |
 
 The footer shows the path of the row the cursor is on. `p` and `t` are ways of looking: neither
 changes the file, and `e` edits it as it is. Both take JSONC (comments and trailing commas,
@@ -1169,6 +1172,20 @@ as in VS Code settings), shown without them; text that is not JSON is shown as i
 status line says where it stops being JSON. Only the rows on screen are drawn, so a 16 MB file
 scrolls as quickly as a small one; a document of more than two million values, or nested more
 than a thousand deep, is too large for the tree.
+
+**Markdown opens rendered**, laid out as it is meant to be read: headings underlined,
+paragraphs reflowed to the window (120 columns at most), bullets and numbered lists indented,
+block quotes barred, code blocks set apart and left exactly as written, and tables lined up in
+columns — a table too wide for the window has its widest columns narrowed and their cells
+wrapped. The punctuation that only marks text up goes: `**`, `_`, backticks, and link syntax,
+which keeps the link's text and, for one that leaves the document, its address. HTML comments
+are not shown; other HTML is shown as written, and an image as its alt text. `/` finds text in
+the rendering, `s` turns its colours off, and `m` shows the source — `m` again renders it. A
+resize reflows it. Line numbers and wrapping belong to the source, so `#` and `w` wait until
+you go to it. `e` opens the source in the editor on the line you were reading: the one the
+block at the top of the window was written on. It is a reader, not a CommonMark
+implementation: it knows the shapes READMEs and manuals are built from, and shows anything
+else as text.
 
 **An image shows its metadata** rather than its bytes: a JPEG, PNG, GIF or WebP opens on a
 report of everything it carries, decoded — the GPS position first when there is one, then any

@@ -56,6 +56,9 @@ func (m Model) overlayRows() int {
 // renderViewer draws the read-only pager full-screen: what is open and how it
 // is being shown along the top, what can be done to it along the bottom.
 func (m Model) renderViewer() string {
+	if m.viewer.help {
+		return m.renderViewerHelp()
+	}
 	right := m.viewerFlags()
 	left := " view · " + ui.TruncTail(m.viewTitle, max(m.width-lipgloss.Width(right)-10, 8))
 	header := ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
@@ -72,6 +75,9 @@ func (m Model) renderViewer() string {
 func (m Model) viewerFlags() string {
 	if m.viewer.treeOn {
 		return "tree "
+	}
+	if m.showingMarkdown() {
+		return "markdown "
 	}
 	var on []string
 	if m.viewer.hex {
@@ -120,12 +126,16 @@ func (m Model) viewerFooter() string {
 		return ui.NoticeBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
 	}
 
-	left := " / find · n next · w wrap · # numbers · x hex · s colour · e edit · q close"
+	left := " ? help · / find · n next · w wrap · # numbers · x hex · s colour · e edit · q close"
 	switch {
 	case tree:
-		left = " ←→ fold · * open all · - close all · y copy path · / find · t text · q close"
+		left = " ? help · ←→ fold · * open all · - close all · y copy path · / find · t text · q close"
+	case m.showingMarkdown():
+		left = " ? help · / find · n next · m source · s colour · e edit · q close"
+	case m.viewer.lang == syntax.Markdown:
+		left = " ? help · / find · n next · m render · w wrap · # numbers · x hex · s colour · e edit · q close"
 	case m.viewer.lang == syntax.JSON:
-		left = " / find · n next · p pretty · t tree · w wrap · # numbers · x hex · s colour · e edit · q close"
+		left = " ? help · / find · n next · p pretty · t tree · w wrap · # numbers · x hex · s colour · e edit · q close"
 	}
 	left = ui.TruncHead(left, room)
 	return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
