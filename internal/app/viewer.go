@@ -138,6 +138,12 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.viewer.treeOn {
 		return m.onViewTreeKey(msg)
 	}
+	if k := msg.String(); (k == "w" || k == "#") && m.showingMarkdown() {
+		// The rendering is reflowed and has no line numbers of its own:
+		// flipping either would change nothing on screen.
+		m.viewer.status = "not in the rendering — m shows the source"
+		return m, nil
+	}
 
 	switch msg.String() {
 	case "q", "esc":
@@ -223,8 +229,11 @@ func (m Model) editViewed() (tea.Model, tea.Cmd) {
 // sourceLineOnTop is the line of the file (from 1) at the top of the window,
 // for the editor to open on: the reader's place, in the source. It is 0 when
 // the window's rows are not the file's lines one for one — wrapped, in hex,
-// prettified — and the editor opens at the top.
+// prettified, the JSON tree — and the editor opens at the top.
 func (m Model) sourceLineOnTop() int {
+	if m.viewer.treeOn {
+		return 0 // the tree's rows are not the file's lines
+	}
 	top := m.viewport.YOffset
 	if m.showingMarkdown() {
 		_, _, srcs := m.laidOut()
@@ -391,9 +400,11 @@ func (m Model) renderViewerLines() []string {
 	lines, kinds, _ := m.laidOut()
 	out := make([]string, 0, len(lines))
 
-	highlighted := m.highlight(lines)
+	var highlighted []string
 	if kinds != nil {
 		highlighted = m.styleMarkdown(lines, kinds)
+	} else {
+		highlighted = m.highlight(lines)
 	}
 	currentLine := -1
 	if len(m.viewer.matches) > 0 && m.viewer.current < len(m.viewer.matches) {

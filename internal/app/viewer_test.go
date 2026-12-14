@@ -404,3 +404,64 @@ func TestViewerHelpMarkdown(t *testing.T) {
 		t.Errorf("the help for rendered Markdown:\n%s", view)
 	}
 }
+
+// m is for Markdown files: on anything else it says so and changes nothing.
+func TestViewerMarkdownOnlyForMarkdown(t *testing.T) {
+	m := openIn(t, "main.go", "// a\n// b c\nfunc main() { x := 1 }\n")
+	m = press(t, m, "m")
+	app := m.(Model)
+	if app.viewer.markdown {
+		t.Fatal("m rendered a Go file as Markdown")
+	}
+	if view := app.View(); !strings.Contains(view, "func main()") || strings.Contains(view, "// a b c") {
+		t.Errorf("the Go file is not shown as it is:\n%s", view)
+	}
+	if app.viewer.status != "markdown is for .md files" {
+		t.Errorf("status = %q", app.viewer.status)
+	}
+}
+
+// w and # do nothing visible in the rendering, so they say so and leave the
+// settings alone for when the source is shown.
+func TestViewerWrapAndNumbersInRendering(t *testing.T) {
+	m := openIn(t, "README.md", "# Title\n\ntext\n")
+	before := m.(Model).viewer
+	for _, key := range []string{"w", "#"} {
+		m = press(t, m, key)
+		app := m.(Model)
+		if app.viewer.wrap != before.wrap || app.viewer.numbers != before.numbers {
+			t.Errorf("%s flipped a setting in the rendering", key)
+		}
+		if !strings.Contains(app.viewer.status, "not in the rendering") {
+			t.Errorf("%s: status = %q", key, app.viewer.status)
+		}
+	}
+	m = press(t, m, "m")
+	m = press(t, m, "w")
+	if m.(Model).viewer.wrap == before.wrap {
+		t.Error("w in the source did not wrap")
+	}
+}
+
+// e from the JSON tree opens the editor at the top, not where the text view
+// hidden under the tree was scrolled to.
+func TestViewerEditFromTreeOpensAtTop(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("{\n")
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&src, "  \"k%d\": %d,\n", i, i)
+	}
+	src.WriteString("  \"end\": 0\n}\n")
+	m := openIn(t, "data.json", src.String())
+	app := m.(Model)
+	app.viewport.SetYOffset(50)
+	m = press(t, app, "t")
+	m = press(t, m, "e")
+	app = m.(Model)
+	if app.mode != modeEdit {
+		t.Fatalf("mode = %v, want modeEdit", app.mode)
+	}
+	if line, _ := app.editor.Cursor(); line != 1 {
+		t.Errorf("the editor opened on line %d, want 1", line)
+	}
+}

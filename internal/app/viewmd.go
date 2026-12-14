@@ -4,6 +4,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/mdrender"
+	"github.com/kiruva/tyr/internal/syntax"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -19,6 +20,10 @@ const markdownWidth = 120
 // toggleMarkdown switches between the source and the rendered document.
 func (m *Model) toggleMarkdown() {
 	v := &m.viewer
+	if v.lang != syntax.Markdown {
+		v.status = "markdown is for .md files"
+		return
+	}
 	if v.hex || v.meta {
 		v.status = "markdown is for text"
 		return

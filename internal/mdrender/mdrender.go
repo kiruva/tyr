@@ -110,10 +110,21 @@ func (r *renderer) blocks(lines []string, indent int) {
 			r.blank()
 			i++
 
-		case strings.HasPrefix(trimmed, "<!--"):
+		case strings.HasPrefix(trimmed, "<!--") && !textAfterComment(trimmed):
 			// A comment is for whoever edits the file, not whoever reads it.
 			for i < len(lines) && !strings.Contains(lines[i], "-->") {
 				i++
+			}
+			if i < len(lines) {
+				// Text after the end of a comment that spans lines is still
+				// the document's.
+				_, rest, _ := strings.Cut(lines[i], "-->")
+				if strings.TrimSpace(rest) != "" {
+					prefix := pad
+					for _, l := range wrapWords(Inline(strings.TrimSpace(rest)), prefix, prefix, r.width) {
+						r.emit(l, Text)
+					}
+				}
 			}
 			i++
 
@@ -178,8 +189,7 @@ func (r *renderer) blocks(lines []string, indent int) {
 			r.blank()
 			inList = false
 
-		case i+1 < len(lines) && strings.Contains(line, "|") && tableDelim.MatchString(lines[i+1]) &&
-			strings.Contains(lines[i+1], "-"):
+		case tableStart(lines, i):
 			rows := [][]string{splitRow(line)}
 			aligns := alignments(splitRow(lines[i+1]))
 			for i += 2; i < len(lines) && strings.Contains(lines[i], "|") && strings.TrimSpace(lines[i]) != ""; i++ {
@@ -236,7 +246,8 @@ func (r *renderer) blocks(lines []string, indent int) {
 					i++
 					break
 				}
-				if strings.TrimSpace(next) == "" || (len(text) > 0 && startsBlock(next)) {
+				if strings.TrimSpace(next) == "" ||
+					(len(text) > 0 && (startsBlock(next) || interruptsParagraph(next) || tableStart(lines, i))) {
 					break
 				}
 				text = append(text, next)
@@ -437,6 +448,37 @@ func alignments(delims []string) []byte {
 	return out
 }
 
+// tableStart says whether lines[i] is a table's header: a row followed by a
+// delimiter row with as many columns. Without that count, a line with a | in it
+// underlined by --- is a heading.
+func tableStart(lines []string, i int) bool {
+	if i+1 >= len(lines) || !strings.Contains(lines[i], "|") ||
+		!tableDelim.MatchString(lines[i+1]) || !strings.Contains(lines[i+1], "-") {
+		return false
+	}
+	return len(splitRow(lines[i])) == len(splitRow(lines[i+1]))
+}
+
+// interruptsParagraph says whether a list item may start straight after a
+// paragraph line, without a blank line between. As in CommonMark, it must
+// have text, and a numbered one must start at 1, so that a line of prose
+// that happens to begin "1999." stays in its paragraph.
+func interruptsParagraph(line string) bool {
+	m := listItem.FindStringSubmatch(line)
+	if m == nil || strings.TrimSpace(m[3]) == "" {
+		return false
+	}
+	marker := m[2]
+	return marker[0] < '0' || marker[0] > '9' || strings.TrimRight(marker, ".)") == "1"
+}
+
+// textAfterComment says whether a line that opens with a comment closes it and
+// goes on with text of its own.
+func textAfterComment(line string) bool {
+	_, rest, closed := strings.Cut(line, "-->")
+	return closed && strings.TrimSpace(rest) != ""
+}
+
 // startsBlock says whether a line begins a block of its own, which ends the
 // paragraph or list item before it.
 func startsBlock(line string) bool {
@@ -522,6 +564,7 @@ func wrapWords(text, first, rest string, width int) []string {
 // document.
 func Inline(s string) string {
 	var b strings.Builder
+	closers := map[int]bool{} // where the emphasis opened so far ends
 	for i := 0; i < len(s); {
 		c := s[i]
 		switch {
@@ -566,6 +609,9 @@ func Inline(s string) string {
 			b.WriteByte(c)
 			i++
 
+		case strings.HasPrefix(s[i:], "<!--") && strings.Contains(s[i+4:], "-->"):
+			i += 4 + strings.Index(s[i+4:], "-->") + 3
+
 		case c == '<' && autolink(s[i:]) > 0:
 			n := autolink(s[i:])
 			b.WriteString(s[i+1 : i+n-1])
@@ -573,7 +619,12 @@ func Inline(s string) string {
 
 		case c == '*' || c == '_':
 			run := countRun(s[i:], c)
-			if emphasis(s, i, run, c) {
+			if closers[i] {
+				i += run
+				continue
+			}
+			if end := emphasisEnd(s, i, run, c); end > 0 {
+				closers[end] = true
 				i += run
 				continue
 			}
@@ -637,13 +688,39 @@ func autolink(s string) int {
 	return end + 1
 }
 
-// emphasis says whether a run of * or _ at s[i:] opens or closes emphasis,
-// rather than standing for itself: it must touch a word on one side and not
-// on the other, and an underscore inside a word (snake_case) is just that.
-func emphasis(s string, i, run int, c byte) bool {
+// emphasisEnd says where the emphasis opened by the run of * or _ at s[i:]
+// closes, or 0 when the run stands for itself. It opens when it touches a word
+// after it and not before; it is closed by the next run of the same length
+// that touches a word before it and not after. A run with no partner is a
+// literal character — the * in "5 * 3", "4* hotels" or "*.go".
+func emphasisEnd(s string, i, run int, c byte) int {
 	if run > 3 {
-		return false
+		return 0
 	}
+	if opens, _ := flanks(s, i, run, c); !opens {
+		return 0
+	}
+	for j := i + run; j < len(s); {
+		if s[j] == '\\' {
+			j += 2
+			continue
+		}
+		if s[j] != c {
+			j++
+			continue
+		}
+		n := countRun(s[j:], c)
+		if _, closes := flanks(s, j, n, c); closes && n == run {
+			return j
+		}
+		j += n
+	}
+	return 0
+}
+
+// flanks says whether a run of * or _ at s[i:] can open emphasis and whether it
+// can close it. An underscore inside a word (snake_case) does neither.
+func flanks(s string, i, run int, c byte) (opens, closes bool) {
 	before, after := ' ', ' '
 	if i > 0 {
 		before, _ = utf8.DecodeLastRuneInString(s[:i])
@@ -651,20 +728,12 @@ func emphasis(s string, i, run int, c byte) bool {
 	if i+run < len(s) {
 		after, _ = utf8.DecodeRuneInString(s[i+run:])
 	}
-	opens := !unicode.IsSpace(after) && (unicode.IsSpace(before) || unicode.IsPunct(before) || i == 0)
-	closes := !unicode.IsSpace(before) && (unicode.IsSpace(after) || unicode.IsPunct(after) || i+run == len(s))
 	if c == '_' && isWord(before) && isWord(after) {
-		return false
+		return false, false
 	}
-	if !opens && !closes {
-		return false
-	}
-	// A lone opener with no closer later in the line is a literal character
-	// — the * in "5 * 3" or a footnote mark.
-	if opens && !closes {
-		return strings.Contains(s[i+run:], s[i:i+run])
-	}
-	return true
+	opens = !unicode.IsSpace(after) && (unicode.IsSpace(before) || unicode.IsPunct(before) || i == 0)
+	closes = !unicode.IsSpace(before) && (unicode.IsSpace(after) || unicode.IsPunct(after) || i+run == len(s))
+	return opens, closes
 }
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

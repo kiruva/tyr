@@ -170,3 +170,55 @@ func TestSourceLines(t *testing.T) {
 		}
 	}
 }
+
+// A list or a table may follow a paragraph line with no blank line between,
+// as READMEs often have it.
+func TestBlocksInterruptAParagraph(t *testing.T) {
+	for src, want := range map[string]string{
+		"Features:\n- one\n- two":              "Features:|• one|• two",
+		"Steps:\n1. first\n2. second":          "Steps:|1. first|2. second",
+		"Keys:\n| k | v |\n|---|---|\n| a | b |": "Keys:||k │ v|──┼──|a │ b",
+		// Prose that merely begins with a number stays prose.
+		"The year was\n1999. A good one.": "The year was 1999. A good one.",
+	} {
+		if got := strings.Join(texts(render(src, 40)), "|"); got != want {
+			t.Errorf("%q rendered as %q, want %q", src, got, want)
+		}
+	}
+}
+
+// A line with a | in it underlined by --- is a heading unless the underline
+// has as many columns, as on GitHub.
+func TestSetextHeadingIsNotATable(t *testing.T) {
+	got := render("a | b\n---", 40)
+	if len(got) == 0 || got[0].Text != "a | b" || got[0].Kind != Heading {
+		t.Errorf("got %q, want the heading a | b", texts(got))
+	}
+}
+
+func TestLoneStarsAreKept(t *testing.T) {
+	for in, want := range map[string]string{
+		"rated 4* hotels":           "rated 4* hotels",
+		"*.go and *.md":             "*.go and *.md",
+		"a *b* and 3* c":            "a b and 3* c",
+		"**bold *it* bold**":        "bold it bold",
+		"*a **b** c*":               "a b c",
+		"see the *footnote* below*": "see the footnote below*",
+	} {
+		if got := Inline(in); got != want {
+			t.Errorf("Inline(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTextAfterACommentIsKept(t *testing.T) {
+	for src, want := range map[string]string{
+		"<!-- note --> visible text":          "visible text",
+		"<!-- a\nlonger note --> still shown": "still shown",
+		"shown <!-- hidden --> too":           "shown too",
+	} {
+		if got := strings.Join(texts(render(src, 40)), "|"); got != want {
+			t.Errorf("%q rendered as %q, want %q", src, got, want)
+		}
+	}
+}
