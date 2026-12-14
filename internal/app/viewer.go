@@ -131,7 +131,7 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.viewer.prompting {
 		return m.onViewSearchKey(msg)
 	}
-	if msg.String() == "?" && !(m.viewer.treeOn && m.viewer.tree.Prompting()) {
+	if msg.String() == "?" && (!m.viewer.treeOn || !m.viewer.tree.Prompting()) {
 		m.viewer.help = true
 		return m, nil
 	}

@@ -631,7 +631,7 @@ func autolink(s string) int {
 		return 0
 	}
 	inner := s[1:end]
-	if strings.ContainsAny(inner, " <") || !(strings.Contains(inner, "://") || strings.HasPrefix(inner, "mailto:")) {
+	if strings.ContainsAny(inner, " <") || !strings.Contains(inner, "://") && !strings.HasPrefix(inner, "mailto:") {
 		return 0
 	}
 	return end + 1
