@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/app/keymap"
 	"github.com/kiruva/tyr/internal/fileops"
 	"github.com/kiruva/tyr/internal/rename"
 	"github.com/kiruva/tyr/internal/syntax"
@@ -289,9 +290,29 @@ func (m Model) statusBar() string {
 	if p.HiddenShown() {
 		right += " · hidden"
 	}
-	right += " · ? help"
-
-	return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+	hints := []footHint{{"?", "help", alwaysShown}}
+	if k := keymap.FirstKey(m.keys.Address); k != "" {
+		hints = []footHint{{k, "go to", 0}, hints[0]}
+	}
+	// The hints go first when the bar is short of room: the path and the
+	// counts are what it is for.
+	for len(hints) > 1 && lipgloss.Width(left)+lipgloss.Width(right)+3+hintsWidth(hints) > m.width {
+		hints = hints[1:]
+	}
+	// A path too long for what is left is cut at its front, keeping the
+	// folder it ends in: wrapped, the bar would push the panes up a line.
+	if room := m.width - lipgloss.Width(right) - 3 - hintsWidth(hints) - 1; lipgloss.Width(left) > room {
+		left = ui.TruncTail(left, max(room, 1))
+	}
+	info := ui.StatusBar.Render(left + spacer(m.width-3-hintsWidth(hints), left, right) + right + " · ")
+	var b strings.Builder
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(ui.StatusBar.Render(" · "))
+		}
+		b.WriteString(ui.BarKey.Render(h.key) + ui.StatusBar.Render(" "+h.does))
+	}
+	return info + b.String()
 }
 
 // barText fits an error to the one line the status bar has. Errors carry text

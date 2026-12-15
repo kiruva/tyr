@@ -269,6 +269,15 @@ func keyLabel(keys []string) string {
 	return strings.Join(parts, "/")
 }
 
+// FirstKey is the first key an action is bound to, as a person would call it,
+// or "" when it has none: the one to name where there is room for one.
+func FirstKey(b key.Binding) string {
+	if keys := b.Keys(); len(keys) > 0 {
+		return prettyKey(keys[0])
+	}
+	return ""
+}
+
 // keyList is every key an action answers to, for the key editor.
 func keyList(keys []string) string {
 	parts := make([]string, 0, len(keys))

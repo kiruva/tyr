@@ -493,3 +493,23 @@ func TestViewerFooterKeepsTheImportantKeys(t *testing.T) {
 		t.Errorf("a wide window does not show every key: %s", footer)
 	}
 }
+
+// The panes' bar is one line the width of the window, whatever the path: the
+// go-to hint goes first when room runs short, then the path's front.
+func TestStatusBarFitsOneLine(t *testing.T) {
+	m := openIn(t, "data.json", `{"a":1}`+"\n")
+	m = press(t, m, "q")
+	for _, width := range []int{200, 80, 50, 30} {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		bar := m.(Model).statusBar()
+		if w, h := lipgloss.Width(bar), lipgloss.Height(bar); w != width || h != 1 {
+			t.Errorf("at %d columns the bar is %d wide and %d high", width, w, h)
+		}
+		if !strings.Contains(bar, "help") {
+			t.Errorf("at %d columns the bar lost ? help", width)
+		}
+		if width == 200 && !strings.Contains(bar, "go to") {
+			t.Errorf("a wide bar does not offer : go to")
+		}
+	}
+}
