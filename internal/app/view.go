@@ -126,19 +126,103 @@ func (m Model) viewerFooter() string {
 		return ui.NoticeBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
 	}
 
-	left := " ? help · / find · n next · w wrap · # numbers · x hex · s colour · e edit · q close"
-	switch {
-	case tree:
-		left = " ? help · ←→ fold · * open all · - close all · y copy path · / find · t text · q close"
-	case m.showingMarkdown():
-		left = " ? help · / find · n next · m source · s colour · e edit · q close"
-	case m.viewer.lang == syntax.Markdown:
-		left = " ? help · / find · n next · m render · w wrap · # numbers · x hex · s colour · e edit · q close"
-	case m.viewer.lang == syntax.JSON:
-		left = " ? help · / find · n next · p pretty · t tree · w wrap · # numbers · x hex · s colour · e edit · q close"
+	return hintBar(m.width, fitHints(m.viewerHints(), room), right)
+}
+
+// footHint is one key in a footer, what it does, and how long it holds on when
+// the window is too narrow for them all: the lowest rank goes first. ? help and
+// q close never go — ? lists everything the footer has had to leave out.
+type footHint struct {
+	key, does string
+	rank      int
+}
+
+const alwaysShown = 99
+
+// viewerHints is the viewer's footer for what is showing, in the order shown.
+func (m Model) viewerHints() []footHint {
+	help, closeKey := footHint{"?", "help", alwaysShown}, footHint{"q", "close", alwaysShown}
+	if m.viewer.treeOn {
+		return []footHint{help, {"←/→", "fold", 6}, {"*", "open all", 3}, {"-", "close all", 2},
+			{"y", "copy path", 4}, {"/", "find", 5}, {"t", "text", 7}, closeKey}
 	}
-	left = ui.TruncHead(left, room)
-	return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+	if m.showingMarkdown() {
+		return []footHint{help, {"/", "find", 5}, {"n", "next", 4}, {"m", "source", 7},
+			{"s", "colour", 1}, {"e", "edit", 8}, closeKey}
+	}
+	hints := []footHint{help, {"/", "find", 5}, {"n", "next", 4}}
+	switch m.viewer.lang {
+	case syntax.Markdown:
+		hints = append(hints, footHint{"m", "render", 7})
+	case syntax.JSON:
+		hints = append(hints, footHint{"p", "pretty", 6}, footHint{"t", "tree", 7})
+	}
+	return append(hints, footHint{"w", "wrap", 2}, footHint{"#", "numbers", 0},
+		footHint{"x", "hex", 1}, footHint{"s", "colour", 1}, footHint{"e", "edit", 8}, closeKey)
+}
+
+// hintsWidth is how many cells the hints take, with " · " between them.
+func hintsWidth(hints []footHint) int {
+	w := 0
+	for i, h := range hints {
+		if i > 0 {
+			w += 3
+		}
+		w += lipgloss.Width(h.key) + 1 + lipgloss.Width(h.does)
+	}
+	return w
+}
+
+// fitHints leaves out the lowest-ranked hints, the last of them first, until
+// the rest fit in room cells after a leading space.
+func fitHints(hints []footHint, room int) []footHint {
+	hints = append([]footHint(nil), hints...)
+	for 1+hintsWidth(hints) > room {
+		drop := -1
+		for i, h := range hints {
+			if h.rank < alwaysShown && (drop < 0 || h.rank <= hints[drop].rank) {
+				drop = i
+			}
+		}
+		if drop < 0 {
+			break
+		}
+		hints = append(hints[:drop], hints[drop+1:]...)
+	}
+	return hints
+}
+
+// hintBar draws a bottom bar width cells wide: the hints on the left, each key
+// picked out from what it does, and right pushed against the edge. Every piece
+// carries the bar's colours itself, since a styled key inside a styled line
+// would end the line's background where the key ends.
+func hintBar(width int, hints []footHint, right string) string {
+	bar := ui.StatusBar
+	var b strings.Builder
+	b.WriteString(bar.Render(" "))
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(bar.Render(" · "))
+		}
+		b.WriteString(ui.BarKey.Render(h.key))
+		b.WriteString(bar.Render(" " + h.does))
+	}
+	left := b.String()
+	if lipgloss.Width(left)+lipgloss.Width(right) > width {
+		// Narrower than even the hints that always stay: plain, and cut.
+		plain := ui.TruncHead(" "+hintsText(hints), max(width-lipgloss.Width(right)-1, 1))
+		return bar.Width(width).Render(plain + spacer(width, plain, right) + right)
+	}
+	return left + bar.Render(spacer(width, left, right)+right)
+}
+
+// hintsText is the hints as plain text.
+func hintsText(hints []footHint) string {
+	parts := make([]string, len(hints))
+	for i, h := range hints {
+		parts[i] = h.key + " " + h.does
+	}
+	return strings.Join(parts, " · ")
 }
 
 // renderEditor draws the editor full-screen.

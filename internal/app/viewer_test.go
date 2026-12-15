@@ -465,3 +465,31 @@ func TestViewerEditFromTreeOpensAtTop(t *testing.T) {
 		t.Errorf("the editor opened on line %d, want 1", line)
 	}
 }
+
+// In a narrow window the footer leaves out its least needed keys, and keeps
+// ? help, e edit and q close to the last.
+func TestViewerFooterKeepsTheImportantKeys(t *testing.T) {
+	m := openIn(t, "data.json", `{"a": 1}`+"\n")
+	for _, width := range []int{120, 80, 60, 40} {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		footer := m.(Model).viewerFooter()
+		if w := lipgloss.Width(footer); w > width {
+			t.Errorf("at %d columns the footer is %d wide", width, w)
+		}
+		for _, want := range []string{"? help", "q close"} {
+			if !strings.Contains(footer, want) {
+				t.Errorf("at %d columns the footer lost %q: %s", width, want, footer)
+			}
+		}
+		if width >= 60 && !strings.Contains(footer, "e edit") {
+			t.Errorf("at %d columns the footer lost e edit: %s", width, footer)
+		}
+		if width >= 80 && !strings.Contains(footer, "t tree") {
+			t.Errorf("at %d columns the footer lost t tree: %s", width, footer)
+		}
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 24})
+	if footer := m.(Model).viewerFooter(); !strings.Contains(footer, "# numbers") {
+		t.Errorf("a wide window does not show every key: %s", footer)
+	}
+}
