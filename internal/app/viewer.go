@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/kiruva/tyr/internal/jsontree"
+	"github.com/kiruva/tyr/internal/mdrender"
 	"github.com/kiruva/tyr/internal/syntax"
 	"github.com/kiruva/tyr/internal/termsafe"
 	"github.com/kiruva/tyr/internal/ui"
@@ -48,6 +49,11 @@ type viewerState struct {
 	tree      jsontree.Model
 	treeBuilt bool
 	treeOn    bool
+	// markdown is set while the file is shown rendered as Markdown rather
+	// than as its source.
+	markdown bool
+	// help is set while ? has the viewer's keys up; any key puts them away.
+	help bool
 
 	// source is the file the viewer shows, for e to open in the editor; it
 	// is empty for a command's output, which has none.
@@ -91,9 +97,12 @@ func newViewer(title string, data []byte, lang syntax.Lang) viewerState {
 		colour:  true,
 	}
 	// An image says what it carries before it shows its bytes.
+	// Markdown is written to be read rendered, so that is how it opens; m
+	// shows the source.
+	v.markdown = lang == syntax.Markdown && !binary
 	if lines, note, ok := imageReport(data); ok {
 		v.lines, v.lang = lines, syntax.None
-		v.meta, v.hex = true, false
+		v.meta, v.hex, v.markdown = true, false, false
 		v.numbers = false // a report has no line worth numbering
 	} else if note != "" {
 		v.status = note
@@ -115,11 +124,25 @@ func (m *Model) openViewer() tea.Cmd { return m.startLoad(loadView) }
 
 // onViewKey drives the pager.
 func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.viewer.help {
+		m.viewer.help = false
+		return m, nil
+	}
 	if m.viewer.prompting {
 		return m.onViewSearchKey(msg)
 	}
+	if msg.String() == "?" && (!m.viewer.treeOn || !m.viewer.tree.Prompting()) {
+		m.viewer.help = true
+		return m, nil
+	}
 	if m.viewer.treeOn {
 		return m.onViewTreeKey(msg)
+	}
+	if k := msg.String(); (k == "w" || k == "#") && m.showingMarkdown() {
+		// The rendering is reflowed and has no line numbers of its own:
+		// flipping either would change nothing on screen.
+		m.viewer.status = "not in the rendering — m shows the source"
+		return m, nil
 	}
 
 	switch msg.String() {
@@ -164,6 +187,9 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "t":
 		m.toggleTree()
 		return m, nil
+	case "m":
+		m.toggleMarkdown()
+		return m, nil
 	case "s":
 		m.viewer.colour = !m.viewer.colour
 		m.viewer.status = "highlighting " + onOffWord(m.viewer.colour)
@@ -189,7 +215,37 @@ func (m Model) editViewed() (tea.Model, tea.Cmd) {
 		m.viewer.status = "nothing to edit — this is not a file"
 		return m, nil
 	}
-	return m, m.loadCmd(m.viewer.source, loadEdit)
+	load, line := m.loadCmd(m.viewer.source, loadEdit), m.sourceLineOnTop()
+	return m, func() tea.Msg {
+		msg := load()
+		if loaded, ok := msg.(loadedMsg); ok {
+			loaded.line = line
+			return loaded
+		}
+		return msg
+	}
+}
+
+// sourceLineOnTop is the line of the file (from 1) at the top of the window,
+// for the editor to open on: the reader's place, in the source. It is 0 when
+// the window's rows are not the file's lines one for one — wrapped, in hex,
+// prettified, the JSON tree — and the editor opens at the top.
+func (m Model) sourceLineOnTop() int {
+	if m.viewer.treeOn {
+		return 0 // the tree's rows are not the file's lines
+	}
+	top := m.viewport.YOffset
+	if m.showingMarkdown() {
+		_, _, srcs := m.laidOut()
+		if top < len(srcs) {
+			return srcs[top] + 1
+		}
+		return 0
+	}
+	if m.viewer.hex || m.viewer.wrap || m.viewer.pretty || m.viewer.meta {
+		return 0
+	}
+	return top + 1
 }
 
 // openViewSearch puts the cursor in the search field.
@@ -291,43 +347,65 @@ func (m *Model) refreshViewer() {
 // viewerLines is the text the viewer is searching and displaying, before any
 // styling: the hex dump when it is in hex, the file's lines otherwise.
 func (m Model) viewerLines() []string {
-	if !m.viewer.hex && !m.viewer.wrap {
-		return m.viewer.lines
-	}
-	key := laidKey{hex: m.viewer.hex, wrap: m.viewer.wrap, pretty: m.viewer.pretty, width: m.textWidth()}
-	if c := m.viewer.laid; c != nil && c.lines != nil && c.key == key {
-		return c.lines
-	}
-	var lines []string
-	if m.viewer.hex {
-		lines = hexDump(m.viewer.raw)
-	} else {
-		lines = wrapLines(m.viewer.lines, key.width)
-	}
-	if m.viewer.laid != nil {
-		*m.viewer.laid = laidLines{key: key, lines: lines}
-	}
+	lines, _, _ := m.laidOut()
 	return lines
 }
 
-// laidKey is what the hex dump or the wrapping depends on, beyond the bytes.
+// laidOut is viewerLines with, for rendered Markdown, the kind of block each
+// line came from, which is what colours it, and the source line it was drawn
+// from, which is where e puts the editor's cursor.
+func (m Model) laidOut() ([]string, []mdrender.Kind, []int) {
+	md := m.showingMarkdown()
+	if !m.viewer.hex && !m.viewer.wrap && !md {
+		return m.viewer.lines, nil, nil
+	}
+	key := laidKey{hex: m.viewer.hex, wrap: m.viewer.wrap, pretty: m.viewer.pretty, markdown: md, width: m.textWidth()}
+	if c := m.viewer.laid; c != nil && c.lines != nil && c.key == key {
+		return c.lines, c.kinds, c.srcs
+	}
+	var lines []string
+	var kinds []mdrender.Kind
+	var srcs []int
+	switch {
+	case m.viewer.hex:
+		lines = hexDump(m.viewer.raw)
+	case md:
+		lines, kinds, srcs = renderMarkdown(m.viewer.lines, min(key.width, markdownWidth))
+	default:
+		lines = wrapLines(m.viewer.lines, key.width)
+	}
+	if m.viewer.laid != nil {
+		*m.viewer.laid = laidLines{key: key, lines: lines, kinds: kinds, srcs: srcs}
+	}
+	return lines, kinds, srcs
+}
+
+// laidKey is what the hex dump, the wrapping or the rendering depends on,
+// beyond the bytes.
 type laidKey struct {
-	hex, wrap, pretty bool
-	width             int
+	hex, wrap, pretty, markdown bool
+	width                       int
 }
 
 type laidLines struct {
 	key   laidKey
 	lines []string
+	kinds []mdrender.Kind
+	srcs  []int
 }
 
 // renderViewerLines is viewerLines with the numbers, the highlighting and the
 // search marks put on.
 func (m Model) renderViewerLines() []string {
-	lines := m.viewerLines()
+	lines, kinds, _ := m.laidOut()
 	out := make([]string, 0, len(lines))
 
-	highlighted := m.highlight(lines)
+	var highlighted []string
+	if kinds != nil {
+		highlighted = m.styleMarkdown(lines, kinds)
+	} else {
+		highlighted = m.highlight(lines)
+	}
 	currentLine := -1
 	if len(m.viewer.matches) > 0 && m.viewer.current < len(m.viewer.matches) {
 		currentLine = m.viewer.matches[m.viewer.current]
@@ -345,7 +423,7 @@ func (m Model) renderViewerLines() []string {
 		}
 		// The hex dump numbers itself, in bytes, which is the number that
 		// means something there.
-		if m.viewer.numbers && !m.viewer.hex {
+		if m.viewer.numbers && !m.viewer.hex && kinds == nil {
 			body = ui.Gutter.Render(fmt.Sprintf("%*d │ ", width, i+1)) + body
 		}
 		out = append(out, body)
@@ -424,7 +502,7 @@ func markMatches(line, query string, current bool) (string, bool) {
 // textWidth is how much room a line of the file has, after the gutter.
 func (m Model) textWidth() int {
 	width := m.width
-	if m.viewer.numbers {
+	if m.viewer.numbers && !m.showingMarkdown() {
 		width -= numberWidth(len(m.viewer.lines)) + 3
 	}
 	return max(width, 20)
