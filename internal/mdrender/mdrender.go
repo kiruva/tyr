@@ -564,7 +564,7 @@ func wrapWords(text, first, rest string, width int) []string {
 // document.
 func Inline(s string) string {
 	var b strings.Builder
-	closers := map[int]bool{} // where the emphasis opened so far ends
+	var em emphases
 	for i := 0; i < len(s); {
 		c := s[i]
 		switch {
@@ -619,16 +619,8 @@ func Inline(s string) string {
 
 		case c == '*' || c == '_':
 			run := countRun(s[i:], c)
-			if closers[i] {
-				i += run
-				continue
-			}
-			if end := emphasisEnd(s, i, run, c); end > 0 {
-				closers[end] = true
-				i += run
-				continue
-			}
-			b.WriteString(s[i : i+run])
+			opens, closes := flanks(s, i, run, c)
+			em.delimiter(&b, s[i:i+run], opens && run <= 3, closes && run <= 3)
 			i += run
 
 		default:
@@ -636,7 +628,65 @@ func Inline(s string) string {
 			i++
 		}
 	}
-	return b.String()
+	return em.join(&b)
+}
+
+// emphases pairs the runs of * and _ in a line, in one pass, the way
+// CommonMark does: a run that can close takes the nearest open run of the same
+// character and length before it, and the runs left open between them stand
+// for themselves. A run with no partner — the * in "5 * 3", "4* hotels" or
+// "*.go" — is kept as written. Each run is pushed and popped once at most, so
+// a huge paragraph costs no more than its length.
+type emphases struct {
+	segs []string    // the text so far, a delimiter run in a piece of its own
+	open [2][3][]int // the open runs' pieces, by character and length
+	gone []bool      // which pieces were paired off, and are not shown
+}
+
+// delimiter takes a run of * or _ after the text in b.
+func (e *emphases) delimiter(b *strings.Builder, run string, opens, closes bool) {
+	e.segs = append(e.segs, b.String(), run)
+	e.gone = append(e.gone, false, false)
+	b.Reset()
+	seg := len(e.segs) - 1
+	stack := &e.open[0][len(run)%3]
+	if run[0] == '_' {
+		stack = &e.open[1][len(run)%3]
+	}
+	if closes && len(*stack) > 0 {
+		opener := (*stack)[len(*stack)-1]
+		e.gone[opener], e.gone[seg] = true, true
+		// The runs opened after this one are inside it and can no longer
+		// close, so they are literal.
+		for c := range e.open {
+			for l := range e.open[c] {
+				st := e.open[c][l]
+				for len(st) > 0 && st[len(st)-1] >= opener {
+					st = st[:len(st)-1]
+				}
+				e.open[c][l] = st
+			}
+		}
+		return
+	}
+	if opens {
+		*stack = append(*stack, seg)
+	}
+}
+
+// join is the line with its paired runs taken out, ending with the text in b.
+func (e *emphases) join(b *strings.Builder) string {
+	if e.segs == nil {
+		return b.String()
+	}
+	var out strings.Builder
+	for i, seg := range e.segs {
+		if !e.gone[i] {
+			out.WriteString(seg)
+		}
+	}
+	out.WriteString(b.String())
+	return out.String()
 }
 
 // link reads [text](url) at the start of s: the text, the address, and how
@@ -686,36 +736,6 @@ func autolink(s string) int {
 		return 0
 	}
 	return end + 1
-}
-
-// emphasisEnd says where the emphasis opened by the run of * or _ at s[i:]
-// closes, or 0 when the run stands for itself. It opens when it touches a word
-// after it and not before; it is closed by the next run of the same length
-// that touches a word before it and not after. A run with no partner is a
-// literal character — the * in "5 * 3", "4* hotels" or "*.go".
-func emphasisEnd(s string, i, run int, c byte) int {
-	if run > 3 {
-		return 0
-	}
-	if opens, _ := flanks(s, i, run, c); !opens {
-		return 0
-	}
-	for j := i + run; j < len(s); {
-		if s[j] == '\\' {
-			j += 2
-			continue
-		}
-		if s[j] != c {
-			j++
-			continue
-		}
-		n := countRun(s[j:], c)
-		if _, closes := flanks(s, j, n, c); closes && n == run {
-			return j
-		}
-		j += n
-	}
-	return 0
 }
 
 // flanks says whether a run of * or _ at s[i:] can open emphasis and whether it

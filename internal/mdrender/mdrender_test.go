@@ -3,6 +3,7 @@ package mdrender
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -175,8 +176,8 @@ func TestSourceLines(t *testing.T) {
 // as READMEs often have it.
 func TestBlocksInterruptAParagraph(t *testing.T) {
 	for src, want := range map[string]string{
-		"Features:\n- one\n- two":              "Features:|• one|• two",
-		"Steps:\n1. first\n2. second":          "Steps:|1. first|2. second",
+		"Features:\n- one\n- two":                "Features:|• one|• two",
+		"Steps:\n1. first\n2. second":            "Steps:|1. first|2. second",
 		"Keys:\n| k | v |\n|---|---|\n| a | b |": "Keys:||k │ v|──┼──|a │ b",
 		// Prose that merely begins with a number stays prose.
 		"The year was\n1999. A good one.": "The year was 1999. A good one.",
@@ -220,5 +221,29 @@ func TestTextAfterACommentIsKept(t *testing.T) {
 		if got := strings.Join(texts(render(src, 40)), "|"); got != want {
 			t.Errorf("%q rendered as %q, want %q", src, got, want)
 		}
+	}
+}
+
+// A closing * belongs to one opener only: the nearest one before it.
+func TestOpenersDoNotShareACloser(t *testing.T) {
+	in, want := "Use *.go and *.md, rated 4* hotels", "Use *.go and .md, rated 4 hotels"
+	if got := Inline(in); got != want {
+		t.Errorf("Inline(%q) = %q, want %q", in, got, want)
+	}
+}
+
+// tyr opens whatever it is pointed at, on the UI thread: a huge paragraph full
+// of stars must not freeze it.
+func TestHugeParagraphRendersQuickly(t *testing.T) {
+	para := strings.Repeat("a *b c ", 1<<20/7) // 1 MB
+	done := make(chan struct{})
+	go func() {
+		Render([]string{para}, 120)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("a 1 MB paragraph took over a second to render")
 	}
 }
