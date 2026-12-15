@@ -81,7 +81,18 @@ func (m Model) renderViewerHelp() string {
 	}
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
-		lines = append(lines, ui.HelpKey.Render(ui.PadRight(r.key, width+2))+ui.Faint.Render(r.desc))
+		// The slash between paired keys is in the text's own colour, so it
+		// does not read as the / key, which is drawn as a key.
+		key := ui.HelpKey.Render(r.key)
+		if r.key != "/" {
+			parts := strings.Split(r.key, " / ")
+			for i, p := range parts {
+				parts[i] = ui.HelpKey.Render(p)
+			}
+			key = strings.Join(parts, " / ")
+		}
+		pad := strings.Repeat(" ", width+2-lipgloss.Width(r.key))
+		lines = append(lines, key+pad+ui.Faint.Render(r.desc))
 	}
 
 	title := "viewer — keys"
