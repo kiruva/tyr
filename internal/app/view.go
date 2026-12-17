@@ -270,13 +270,11 @@ func (m Model) statusBar() string {
 	left := p.Title()
 
 	if m.mode == modeAddress {
-		right := "enter go · tab complete · esc cancel"
-		return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+		return pathBar(m.width, left, "enter go · tab complete · esc cancel")
 	}
 
 	if p.Loading() {
-		right := "connecting…"
-		return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+		return pathBar(m.width, left, "connecting…")
 	}
 
 	right := fmt.Sprintf("%d items", len(p.Entries))
@@ -313,6 +311,19 @@ func (m Model) statusBar() string {
 		b.WriteString(ui.BarKey.Render(h.key) + ui.StatusBar.Render(" "+h.does))
 	}
 	return info + b.String()
+}
+
+// pathBar is a one-line bar width cells wide: a path on the left, cut at its
+// front when it is too long, keeping the folder it ends in, and right pushed
+// against the edge. Wrapped, the bar would push the panes up a line or more.
+func pathBar(width int, path, right string) string {
+	// In a narrow window the path keeps at least half the bar: the hint is cut
+	// first, since the path is what the bar is for.
+	right = ui.TruncHead(right, max(width-1-min(lipgloss.Width(path), width/2), 1))
+	if room := width - lipgloss.Width(right) - 1; lipgloss.Width(path) > room {
+		path = ui.TruncTail(path, max(room, 1))
+	}
+	return ui.StatusBar.Width(width).Render(path + spacer(width, path, right) + right)
 }
 
 // barText fits an error to the one line the status bar has. Errors carry text
