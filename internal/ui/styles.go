@@ -34,6 +34,8 @@ var (
 	// StatusBar styles the bottom bar.
 	StatusBar lipgloss.Style
 
+	// BarKey styles a key named in the bottom bar, apart from what it does.
+	BarKey lipgloss.Style
 	// ErrorBar styles the bottom bar when an operation failed.
 	ErrorBar lipgloss.Style
 
@@ -139,6 +141,10 @@ func Apply(t Theme) {
 		Foreground(t.Fg).
 		Background(t.Bar)
 
+	BarKey = StatusBar.
+		Foreground(t.Accent).
+		Bold(true)
+
 	ErrorBar = lipgloss.NewStyle().
 		Foreground(t.Fg).
 		Background(t.Danger).
@@ -171,7 +177,6 @@ func Apply(t Theme) {
 	Faint = lipgloss.NewStyle().Foreground(t.Dim)
 
 	HelpKey = lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
-
 	BarFilled = lipgloss.NewStyle().Foreground(t.Accent)
 	BarEmpty = lipgloss.NewStyle().Foreground(t.Dim)
 

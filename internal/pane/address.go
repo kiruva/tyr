@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/kiruva/tyr/internal/fileops"
 	"github.com/kiruva/tyr/internal/ui"
@@ -231,7 +232,10 @@ func (m Model) addrView(width int, active bool) string {
 		return ui.AddrEdit.Width(width).Render(ui.Cursor.Render(ui.TruncTail(m.addr.Value(), width)))
 	}
 	if m.editingAddr {
-		return ui.AddrEdit.Width(width).Render(m.addr.View())
+		// The input scrolls the path to keep the cursor in sight, but while it
+		// scrolls it can draw a cell or two past its width; wrapped, that would
+		// put the end of the path on a line of its own. Cut it instead.
+		return ui.AddrEdit.Width(width).Render(ansi.Truncate(m.addr.View(), width, ""))
 	}
 	style := ui.Faint
 	if active {

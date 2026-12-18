@@ -189,7 +189,7 @@ func (m Model) overlayMaxScroll() int {
 	height := 0
 	switch m.mode {
 	case modeHelp:
-		height = keymap.HelpHeight(m.keys)
+		height = keymap.HelpHeight(m.keys, m.width)
 	case modeCaps:
 		height = caps.Height(m.width)
 	}

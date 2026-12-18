@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func typeKeys(t *testing.T, m tea.Model, s string) tea.Model {
@@ -95,5 +96,42 @@ func TestTildeGoesHome(t *testing.T) {
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if got := m.(Model).panes[m.(Model).active].Path; got != home {
 		t.Fatalf(": ~ enter went to %q, want %q", got, home)
+	}
+}
+
+// Typing a path keeps the bottom bar to one line however long the path is, so
+// the screen stays the window's height and nothing scrolls off the top.
+func TestAddressBarKeepsTheScreenHeight(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a-rather-long-folder-name", "another-long-folder-name",
+		"yet-another-long-folder-name", "and-one-more-for-good-measure")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := newInDir(t, dir)
+	for _, width := range []int{120, 80, 40} {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+		m = press(t, m, ":")
+		app := m.(Model)
+		if h := lipgloss.Height(app.statusBar()); h != 1 {
+			t.Errorf("at %d columns, typing a path makes the bar %d lines", width, h)
+		}
+		if h := lipgloss.Height(app.View()); h != 20 {
+			t.Errorf("at %d columns, typing a path makes the screen %d lines, want 20", width, h)
+		}
+		if !strings.Contains(app.statusBar(), "good-measure") {
+			t.Errorf("at %d columns the bar lost the end of the path", width)
+		}
+		m = press(t, m, "esc")
+	}
+}
+
+// The bars that name a path cut it at the front, keeping the folder it ends in.
+func TestPathBarIsOneLine(t *testing.T) {
+	path := "/" + strings.Repeat("long-folder-name/", 10) + "end"
+	for _, width := range []int{200, 80, 30, 10} {
+		bar := pathBar(width, path, "connecting…")
+		if w, h := lipgloss.Width(bar), lipgloss.Height(bar); w != width || h != 1 {
+			t.Errorf("at %d columns the bar is %d wide and %d high", width, w, h)
+		}
 	}
 }

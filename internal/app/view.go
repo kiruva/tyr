@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/app/keymap"
 	"github.com/kiruva/tyr/internal/fileops"
 	"github.com/kiruva/tyr/internal/rename"
 	"github.com/kiruva/tyr/internal/syntax"
@@ -126,19 +127,148 @@ func (m Model) viewerFooter() string {
 		return ui.NoticeBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
 	}
 
-	left := " ? help · / find · n next · w wrap · # numbers · x hex · s colour · e edit · q close"
-	switch {
-	case tree:
-		left = " ? help · ←→ fold · * open all · - close all · y copy path · / find · t text · q close"
-	case m.showingMarkdown():
-		left = " ? help · / find · n next · m source · s colour · e edit · q close"
-	case m.viewer.lang == syntax.Markdown:
-		left = " ? help · / find · n next · m render · w wrap · # numbers · x hex · s colour · e edit · q close"
-	case m.viewer.lang == syntax.JSON:
-		left = " ? help · / find · n next · p pretty · t tree · w wrap · # numbers · x hex · s colour · e edit · q close"
+	return hintBar(m.width, fitHints(m.viewerHints(), room), right)
+}
+
+// footHint is one key in a footer, what it does, and how long it holds on when
+// the window is too narrow for them all: the lowest rank goes first. ? help and
+// q close never go — ? lists everything the footer has had to leave out.
+type footHint struct {
+	key, does string
+	rank      int
+}
+
+const alwaysShown = 99
+
+// viewerHints is the viewer's footer for what is showing, in the order shown:
+// searching, the other ways to look at the file, how this one is drawn, and
+// what to do with it. A key is offered only where pressing it would change
+// something, and the views say what they switch to. Kept longest when room
+// runs out: e edit, then / find, n next, the views, w, s and #.
+func (m Model) viewerHints() []footHint {
+	v := m.viewer
+	hints := []footHint{{"?", "help", alwaysShown}}
+	if v.treeOn {
+		return append(hints, footHint{"/", "find", 8}, footHint{"t", "text", 9},
+			footHint{"←/→", "fold", 7}, footHint{"*", "open all", 5}, footHint{"-", "close all", 4},
+			footHint{"y", "copy path", 6}, footHint{"q", "close", alwaysShown})
 	}
-	left = ui.TruncHead(left, room)
-	return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+
+	hints = append(hints, footHint{"/", "find", 8})
+	if len(v.matches) > 1 {
+		hints = append(hints, footHint{"n", "next", 7})
+	}
+
+	md := m.showingMarkdown()
+	switch {
+	case md:
+		hints = append(hints, footHint{"m", "source", 6})
+	case v.hex || v.meta:
+		// m, p and t work on the text, so they wait until x brings it back.
+	case v.lang == syntax.Markdown:
+		hints = append(hints, footHint{"m", "render", 6})
+	case v.lang == syntax.JSON:
+		pretty := "pretty"
+		if v.pretty {
+			pretty = "as written"
+		}
+		hints = append(hints, footHint{"p", pretty, 6}, footHint{"t", "tree", 6})
+	}
+	hints = append(hints, footHint{"x", m.xShows(), 5})
+
+	text := !v.hex && !md
+	if text && (v.wrap || v.widest > m.textWidth()) {
+		hints = append(hints, footHint{"w", "wrap", 4})
+	}
+	if text && !v.meta {
+		hints = append(hints, footHint{"#", "numbers", 2})
+	}
+	if md || text && v.lang != syntax.None {
+		hints = append(hints, footHint{"s", "colour", 3})
+	}
+
+	if v.source.realPath != "" || v.source.archive != "" {
+		hints = append(hints, footHint{"e", "edit", 9})
+	}
+	return append(hints, footHint{"q", "close", alwaysShown})
+}
+
+// xShows is what x would show: the bytes, or what they were shown as
+// before — an image's metadata, the rendered Markdown, or the text.
+func (m Model) xShows() string {
+	switch {
+	case !m.viewer.hex:
+		return "hex"
+	case m.viewer.meta:
+		return "metadata"
+	case m.viewer.markdown:
+		return "rendered"
+	}
+	return "text"
+}
+
+// hintsWidth is how many cells the hints take, with " · " between them.
+func hintsWidth(hints []footHint) int {
+	w := 0
+	for i, h := range hints {
+		if i > 0 {
+			w += 3
+		}
+		w += lipgloss.Width(h.key) + 1 + lipgloss.Width(h.does)
+	}
+	return w
+}
+
+// fitHints leaves out the lowest-ranked hints, the last of them first, until
+// the rest fit in room cells after a leading space.
+func fitHints(hints []footHint, room int) []footHint {
+	hints = append([]footHint(nil), hints...)
+	for 1+hintsWidth(hints) > room {
+		drop := -1
+		for i, h := range hints {
+			if h.rank < alwaysShown && (drop < 0 || h.rank <= hints[drop].rank) {
+				drop = i
+			}
+		}
+		if drop < 0 {
+			break
+		}
+		hints = append(hints[:drop], hints[drop+1:]...)
+	}
+	return hints
+}
+
+// hintBar draws a bottom bar width cells wide: the hints on the left, each key
+// picked out from what it does, and right pushed against the edge. Every piece
+// carries the bar's colours itself, since a styled key inside a styled line
+// would end the line's background where the key ends.
+func hintBar(width int, hints []footHint, right string) string {
+	bar := ui.StatusBar
+	var b strings.Builder
+	b.WriteString(bar.Render(" "))
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(bar.Render(" · "))
+		}
+		b.WriteString(ui.BarKey.Render(h.key))
+		b.WriteString(bar.Render(" " + h.does))
+	}
+	left := b.String()
+	if lipgloss.Width(left)+lipgloss.Width(right) > width {
+		// Narrower than even the hints that always stay: plain, and cut.
+		plain := ui.TruncHead(" "+hintsText(hints), max(width-lipgloss.Width(right)-1, 1))
+		return bar.Width(width).Render(plain + spacer(width, plain, right) + right)
+	}
+	return left + bar.Render(spacer(width, left, right)+right)
+}
+
+// hintsText is the hints as plain text.
+func hintsText(hints []footHint) string {
+	parts := make([]string, len(hints))
+	for i, h := range hints {
+		parts[i] = h.key + " " + h.does
+	}
+	return strings.Join(parts, " · ")
 }
 
 // renderEditor draws the editor full-screen.
@@ -185,13 +315,11 @@ func (m Model) statusBar() string {
 	left := p.Title()
 
 	if m.mode == modeAddress {
-		right := "enter go · tab complete · esc cancel"
-		return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+		return pathBar(m.width, left, "enter go · tab complete · esc cancel")
 	}
 
 	if p.Loading() {
-		right := "connecting…"
-		return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+		return pathBar(m.width, left, "connecting…")
 	}
 
 	right := fmt.Sprintf("%d items", len(p.Entries))
@@ -205,9 +333,42 @@ func (m Model) statusBar() string {
 	if p.HiddenShown() {
 		right += " · hidden"
 	}
-	right += " · ? help"
+	hints := []footHint{{"?", "help", alwaysShown}}
+	if k := keymap.FirstKey(m.keys.Address); k != "" {
+		hints = []footHint{{k, "go to", 0}, hints[0]}
+	}
+	// The hints go first when the bar is short of room: the path and the
+	// counts are what it is for.
+	for len(hints) > 1 && lipgloss.Width(left)+lipgloss.Width(right)+3+hintsWidth(hints) > m.width {
+		hints = hints[1:]
+	}
+	// A path too long for what is left is cut at its front, keeping the
+	// folder it ends in: wrapped, the bar would push the panes up a line.
+	if room := m.width - lipgloss.Width(right) - 3 - hintsWidth(hints) - 1; lipgloss.Width(left) > room {
+		left = ui.TruncTail(left, max(room, 1))
+	}
+	info := ui.StatusBar.Render(left + spacer(m.width-3-hintsWidth(hints), left, right) + right + " · ")
+	var b strings.Builder
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(ui.StatusBar.Render(" · "))
+		}
+		b.WriteString(ui.BarKey.Render(h.key) + ui.StatusBar.Render(" "+h.does))
+	}
+	return info + b.String()
+}
 
-	return ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
+// pathBar is a one-line bar width cells wide: a path on the left, cut at its
+// front when it is too long, keeping the folder it ends in, and right pushed
+// against the edge. Wrapped, the bar would push the panes up a line or more.
+func pathBar(width int, path, right string) string {
+	// In a narrow window the path keeps at least half the bar: the hint is cut
+	// first, since the path is what the bar is for.
+	right = ui.TruncHead(right, max(width-1-min(lipgloss.Width(path), width/2), 1))
+	if room := width - lipgloss.Width(right) - 1; lipgloss.Width(path) > room {
+		path = ui.TruncTail(path, max(room, 1))
+	}
+	return ui.StatusBar.Width(width).Render(path + spacer(width, path, right) + right)
 }
 
 // barText fits an error to the one line the status bar has. Errors carry text

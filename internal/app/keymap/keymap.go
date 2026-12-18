@@ -96,9 +96,9 @@ var specs = []Spec{
 	{"pagedown", "Navigate", "page down", []string{"pgdown", "ctrl+d"}, func(k *Map) *key.Binding { return &k.PageDown }},
 	{"top", "Navigate", "top", []string{"home", "g"}, func(k *Map) *key.Binding { return &k.Top }},
 	{"bottom", "Navigate", "bottom", []string{"end", "G"}, func(k *Map) *key.Binding { return &k.Bottom }},
-	{"open", "Navigate", "open", []string{"enter", "l", "right"}, func(k *Map) *key.Binding { return &k.Enter }},
-	{"parent", "Navigate", "up dir", []string{"backspace", "h", "left"}, func(k *Map) *key.Binding { return &k.Back }},
-	{"address", "Navigate", "edit path", []string{"ctrl+l", ":"}, func(k *Map) *key.Binding { return &k.Address }},
+	{"open", "Navigate", "open folder / archive", []string{"enter", "l", "right"}, func(k *Map) *key.Binding { return &k.Enter }},
+	{"parent", "Navigate", "parent folder", []string{"backspace", "h", "left"}, func(k *Map) *key.Binding { return &k.Back }},
+	{"address", "Navigate", "go to path", []string{":", "ctrl+l"}, func(k *Map) *key.Binding { return &k.Address }},
 	{"gohome", "Navigate", "home dir", []string{"~"}, func(k *Map) *key.Binding { return &k.Home }},
 	{"switchpane", "Navigate", "switch pane", []string{"tab"}, func(k *Map) *key.Binding { return &k.Switch }},
 	{"refresh", "Navigate", "refresh", []string{"ctrl+r", "R"}, func(k *Map) *key.Binding { return &k.Refresh }},
@@ -106,13 +106,13 @@ var specs = []Spec{
 	{"select", "Select", "select / size dir", []string{" "}, func(k *Map) *key.Binding { return &k.Select }},
 	{"selectall", "Select", "select all", []string{"ctrl+a"}, func(k *Map) *key.Binding { return &k.SelectAll }},
 	{"invert", "Select", "invert selection", []string{"*"}, func(k *Map) *key.Binding { return &k.Invert }},
-	{"selectmask", "Select", "select by mask", []string{"+"}, func(k *Map) *key.Binding { return &k.SelectMask }},
-	{"deselectmask", "Select", "deselect by mask", []string{"-"}, func(k *Map) *key.Binding { return &k.Deselect }},
+	{"selectmask", "Select", "select by pattern (*.jpg)", []string{"+"}, func(k *Map) *key.Binding { return &k.SelectMask }},
+	{"deselectmask", "Select", "deselect by pattern", []string{"-"}, func(k *Map) *key.Binding { return &k.Deselect }},
 
 	{"filter", "Look", "filter (esc clears)", []string{"/"}, func(k *Map) *key.Binding { return &k.Filter }},
 	{"find", "Look", "find files", []string{"ctrl+f", "F"}, func(k *Map) *key.Binding { return &k.Find }},
-	{"sort", "Look", "sort", []string{"s"}, func(k *Map) *key.Binding { return &k.Sort }},
-	{"hidden", "Look", "hidden", []string{"."}, func(k *Map) *key.Binding { return &k.Hidden }},
+	{"sort", "Look", "sort: name → size → time", []string{"s"}, func(k *Map) *key.Binding { return &k.Sort }},
+	{"hidden", "Look", "show / hide hidden files", []string{"."}, func(k *Map) *key.Binding { return &k.Hidden }},
 	{"sizedirs", "Look", "size all dirs", []string{"="}, func(k *Map) *key.Binding { return &k.SizeDirs }},
 	{"properties", "Look", "properties", []string{"i"}, func(k *Map) *key.Binding { return &k.Props }},
 	{"view", "Look", "view", []string{"v"}, func(k *Map) *key.Binding { return &k.View }},
@@ -258,18 +258,24 @@ func specByID(id string) (Spec, bool) {
 	return Spec{}, false
 }
 
-// keyLabel is how a set of keys reads in the help overlay: the first two of
-// them, prettified, separated by a slash.
+// keyLabel is how a set of keys reads in the help overlay: all of them,
+// prettified, separated by a slash. None is left out: a key not listed is one
+// nobody knows they might press by accident (d deletes).
 func keyLabel(keys []string) string {
-	shown := keys
-	if len(shown) > 2 {
-		shown = shown[:2]
-	}
-	parts := make([]string, 0, len(shown))
-	for _, k := range shown {
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
 		parts = append(parts, prettyKey(k))
 	}
 	return strings.Join(parts, "/")
+}
+
+// FirstKey is the first key an action is bound to, as a person would call it,
+// or "" when it has none: the one to name where there is room for one.
+func FirstKey(b key.Binding) string {
+	if keys := b.Keys(); len(keys) > 0 {
+		return prettyKey(keys[0])
+	}
+	return ""
 }
 
 // keyList is every key an action answers to, for the key editor.
