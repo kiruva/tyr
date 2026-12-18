@@ -233,7 +233,10 @@ func TestOpenersDoNotShareACloser(t *testing.T) {
 }
 
 // tyr opens whatever it is pointed at, on the UI thread: a huge paragraph full
-// of stars must not freeze it.
+// of stars must not freeze it. The quadratic search this guards against took
+// minutes on a megabyte, and the render takes well under a second, so the
+// limit is set far from both: CI runs the tests under the race detector, on
+// machines several times slower than a desk.
 func TestHugeParagraphRendersQuickly(t *testing.T) {
 	para := strings.Repeat("a *b c ", 1<<20/7) // 1 MB
 	done := make(chan struct{})
@@ -243,7 +246,7 @@ func TestHugeParagraphRendersQuickly(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("a 1 MB paragraph took over a second to render")
+	case <-time.After(5 * time.Second):
+		t.Fatal("a 1 MB paragraph took over five seconds to render")
 	}
 }
