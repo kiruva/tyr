@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,6 +238,33 @@ func (m Model) WithSession(cfg config.Config) Model {
 		}
 	}
 	return m
+}
+
+// WithStartPaths opens the folders named on the command line, the first in the
+// left pane and the second in the right. They win over the session's: asking
+// for a folder by name is the newer wish. A folder that is not there is an
+// error rather than a quiet fallback, since the user typed it a moment ago.
+func (m Model) WithStartPaths(paths []string) (Model, error) {
+	if len(paths) > len(m.panes) {
+		return m, fmt.Errorf("at most %d folders, one for each pane", len(m.panes))
+	}
+	for i, path := range paths {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return m, err
+		}
+		fi, err := os.Stat(abs)
+		switch {
+		case err != nil:
+			return m, fmt.Errorf("no such folder: %s", path)
+		case !fi.IsDir():
+			return m, fmt.Errorf("not a folder: %s", path)
+		}
+		if err := m.panes[i].GoTo(filepath.Clean(abs)); err != nil {
+			return m, err
+		}
+	}
+	return m, nil
 }
 
 // saveSession records where the panes are and how they are showing things, for

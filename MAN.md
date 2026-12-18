@@ -48,6 +48,8 @@ the box characters and colours poorly.
 
 ```sh
 tyr                       # or: go run .
+tyr ~/src                 # left pane in ~/src
+tyr ~/src /mnt/backup     # left pane in ~/src, right pane in /mnt/backup
 tyr --theme nord          # start with a theme
 tyr --themes              # list the built-in themes
 tyr --new-theme rose      # write a theme file to edit, then exit
@@ -55,6 +57,11 @@ tyr --cd-file /tmp/where  # write the directory it exits in, for a shell wrapper
 tyr --version
 tyr --help
 ```
+
+A folder given on the command line opens in its pane in place of where that pane would
+otherwise start: the current directory, or the last run's folder when the config says so.
+A folder that is not there stops tyr before it starts, with an error saying which one. Put
+`--` before a folder whose name starts with `-`.
 
 See [Following tyr out](#following-tyr-out) for the shell function `--cd-file` is for.
 
