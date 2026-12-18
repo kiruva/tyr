@@ -38,6 +38,7 @@ func (m Model) viewerHelpRows() []helpRow {
 
 	rows := []helpRow{
 		{"↑ ↓ PgUp PgDn", "scroll"},
+		{"g G Home End", "to the top / the end"},
 		{"/", "find text"},
 		{"n / N", "next / previous hit"},
 	}

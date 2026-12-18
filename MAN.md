@@ -1135,6 +1135,7 @@ The pager has the four switches a pager is asked for:
 
 | Key   | What it does                                                            |
 | ----- | ----------------------------------------------------------------------- |
+| `g` `G` | the top and the end (also `Home` and `End`)                            |
 | `/`   | find text — the file narrows to the hits as you type                     |
 | `n`   | next hit; `N` the previous one, both wrapping around the file            |
 | `w`   | wrap long lines instead of cutting them at the edge                      |
@@ -1151,6 +1152,8 @@ The pager has the four switches a pager is asked for:
 Everything the pager draws is built from the bytes it was handed, so each of those is a
 re-render rather than a re-read — which is why **a binary file opens instead of being
 refused**. It comes up in hex, and `x` switches back if you want to see it as text anyway.
+The dump is written a screen at a time as you scroll, never all at once, so even the full
+16 MB opens straight away.
 
 **JSON can be read as a tree.** `t` shows the document with its top level open, each object
 and array summed up (`{12 keys}`, `[340 items]`) and each value as written. In it:

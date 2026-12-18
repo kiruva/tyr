@@ -63,7 +63,7 @@ func (m Model) renderViewer() string {
 	left := " view · " + ui.TruncTail(m.viewTitle, max(m.width-lipgloss.Width(right)-10, 8))
 	header := ui.StatusBar.Width(m.width).Render(left + spacer(m.width, left, right) + right)
 
-	body := m.viewport.View()
+	body := m.viewerBody()
 	if m.viewer.treeOn {
 		body = m.viewer.tree.View(m.width, m.viewport.Height)
 	}
