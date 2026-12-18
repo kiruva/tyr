@@ -60,6 +60,14 @@ func TestHexRowsMatchTheOldDump(t *testing.T) {
 // openBinary opens size bytes of noise in the viewer, 120 by 40.
 func openBinary(t *testing.T, size int) (tea.Model, []byte) {
 	t.Helper()
+	m, data := binaryOnScreen(t, size)
+	return press(t, m, "v"), data
+}
+
+// binaryOnScreen writes size bytes of noise to a file and puts the cursor on
+// it in a 120 by 40 window, ready for v.
+func binaryOnScreen(t *testing.T, size int) (tea.Model, []byte) {
+	t.Helper()
 	data := make([]byte, size)
 	r := rand.New(rand.NewPCG(3, 4))
 	for i := range data {
@@ -72,14 +80,17 @@ func openBinary(t *testing.T, size int) (tea.Model, []byte) {
 	}
 	m := focusEntry(t, newInDir(t, dir), "blob.bin")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	return press(t, m, "v"), data
+	return m, data
 }
 
 // The most the viewer reads opens, and goes to its last row, in well under
-// the seconds a whole dump took.
+// the seconds a whole dump took. Only the viewer is timed, not making the
+// file: CI runs the tests under the race detector, which is several times
+// slower at writing 16 MB of noise a byte at a time.
 func TestBigBinaryOpensQuickly(t *testing.T) {
+	m, data := binaryOnScreen(t, maxViewBytes)
 	start := time.Now()
-	m, data := openBinary(t, maxViewBytes)
+	m = press(t, m, "v")
 	m = press(t, m, "G")
 	screen := m.View()
 	if took := time.Since(start); took > time.Second {
