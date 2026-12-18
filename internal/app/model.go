@@ -3,7 +3,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -254,9 +256,15 @@ func (m Model) WithStartPaths(paths []string) (Model, error) {
 			return m, err
 		}
 		fi, err := os.Stat(abs)
+		var pathErr *os.PathError
 		switch {
-		case err != nil:
+		case errors.Is(err, fs.ErrNotExist):
 			return m, fmt.Errorf("no such folder: %s", path)
+		case errors.As(err, &pathErr):
+			// There, or not ruled out, but not to be reached: say why.
+			return m, fmt.Errorf("cannot open %s: %w", path, pathErr.Err)
+		case err != nil:
+			return m, fmt.Errorf("cannot open %s: %w", path, err)
 		case !fi.IsDir():
 			return m, fmt.Errorf("not a folder: %s", path)
 		}

@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,5 +61,27 @@ func TestStartPathsRefuseWhatTheyCannotOpen(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("tyr %s: error %v, want %q", args, err, want)
 		}
+	}
+}
+
+// A folder that is there but cannot be reached says why, rather than that it
+// is not there.
+func TestStartPathsSayWhyAFolderCannotBeOpened(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs Unix permissions that bind")
+	}
+	dir := t.TempDir()
+	inner := filepath.Join(dir, "locked", "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "locked"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "locked"), 0o755) })
+
+	_, err := New().WithStartPaths([]string{inner})
+	if err == nil || strings.Contains(err.Error(), "no such folder") || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("error %v, want one saying permission denied", err)
 	}
 }

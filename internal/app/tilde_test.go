@@ -46,3 +46,31 @@ func TestHomeIsTildeOnlyOnTheScreen(t *testing.T) {
 		t.Errorf("the command runs as %q, want the whole paths", run)
 	}
 }
+
+// Pressing : keeps the bar as it was shown: ~ while idle stays ~ to edit, and
+// Enter on it goes where it says.
+func TestAddressEditKeepsTheTilde(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("home comes from USERPROFILE there")
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(home, "src")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+
+	m := twoPanes(t, src, src)
+	m = press(t, m, ":")
+	app := m.(Model)
+	if got := app.panes[0].AddrValue(); got != "~/src" {
+		t.Errorf("the field opens as %q, want ~/src", got)
+	}
+	m = press(t, m, "enter")
+	if got := m.(Model).panes[0].Path; got != src {
+		t.Errorf("enter on ~/src went to %s, want %s", got, src)
+	}
+}

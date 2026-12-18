@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -27,7 +28,8 @@ func (m *Model) BeginEditPath() tea.Cmd {
 	if m.IsRemote() {
 		m.addr.SetValue(m.host.Display(m.Path))
 	} else {
-		m.addr.SetValue(m.baseDir())
+		// As the bar shows it, ~ and all: resolve expands it again.
+		m.addr.SetValue(fsutil.Tilde(m.baseDir()))
 	}
 	m.addr.CursorEnd()
 	m.addrDir, m.addrList = "", nil // a fresh edit reads the folder afresh
