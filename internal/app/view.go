@@ -140,26 +140,71 @@ type footHint struct {
 
 const alwaysShown = 99
 
-// viewerHints is the viewer's footer for what is showing, in the order shown.
+// viewerHints is the viewer's footer for what is showing, in the order shown:
+// searching, the other ways to look at the file, how this one is drawn, and
+// what to do with it. A key is offered only where pressing it would change
+// something, and the views say what they switch to. Kept longest when room
+// runs out: e edit, then / find, n next, the views, w, s and #.
 func (m Model) viewerHints() []footHint {
-	help, closeKey := footHint{"?", "help", alwaysShown}, footHint{"q", "close", alwaysShown}
-	if m.viewer.treeOn {
-		return []footHint{help, {"←/→", "fold", 6}, {"*", "open all", 3}, {"-", "close all", 2},
-			{"y", "copy path", 4}, {"/", "find", 5}, {"t", "text", 7}, closeKey}
+	v := m.viewer
+	hints := []footHint{{"?", "help", alwaysShown}}
+	if v.treeOn {
+		return append(hints, footHint{"/", "find", 8}, footHint{"t", "text", 9},
+			footHint{"←/→", "fold", 7}, footHint{"*", "open all", 5}, footHint{"-", "close all", 4},
+			footHint{"y", "copy path", 6}, footHint{"q", "close", alwaysShown})
 	}
-	if m.showingMarkdown() {
-		return []footHint{help, {"/", "find", 5}, {"n", "next", 4}, {"m", "source", 7},
-			{"s", "colour", 1}, {"e", "edit", 8}, closeKey}
+
+	hints = append(hints, footHint{"/", "find", 8})
+	if len(v.matches) > 1 {
+		hints = append(hints, footHint{"n", "next", 7})
 	}
-	hints := []footHint{help, {"/", "find", 5}, {"n", "next", 4}}
-	switch m.viewer.lang {
-	case syntax.Markdown:
-		hints = append(hints, footHint{"m", "render", 7})
-	case syntax.JSON:
-		hints = append(hints, footHint{"p", "pretty", 6}, footHint{"t", "tree", 7})
+
+	md := m.showingMarkdown()
+	switch {
+	case md:
+		hints = append(hints, footHint{"m", "source", 6})
+	case v.hex || v.meta:
+		// m, p and t work on the text, so they wait until x brings it back.
+	case v.lang == syntax.Markdown:
+		hints = append(hints, footHint{"m", "render", 6})
+	case v.lang == syntax.JSON:
+		pretty := "pretty"
+		if v.pretty {
+			pretty = "as written"
+		}
+		hints = append(hints, footHint{"p", pretty, 6}, footHint{"t", "tree", 6})
 	}
-	return append(hints, footHint{"w", "wrap", 2}, footHint{"#", "numbers", 0},
-		footHint{"x", "hex", 1}, footHint{"s", "colour", 1}, footHint{"e", "edit", 8}, closeKey)
+	hints = append(hints, footHint{"x", m.xShows(), 5})
+
+	text := !v.hex && !md
+	if text && (v.wrap || v.widest > m.textWidth()) {
+		hints = append(hints, footHint{"w", "wrap", 4})
+	}
+	if text && !v.meta {
+		hints = append(hints, footHint{"#", "numbers", 2})
+	}
+	if md || text && v.lang != syntax.None {
+		hints = append(hints, footHint{"s", "colour", 3})
+	}
+
+	if v.source.realPath != "" || v.source.archive != "" {
+		hints = append(hints, footHint{"e", "edit", 9})
+	}
+	return append(hints, footHint{"q", "close", alwaysShown})
+}
+
+// xShows is what x would show: the bytes, or what they were shown as
+// before — an image's metadata, the rendered Markdown, or the text.
+func (m Model) xShows() string {
+	switch {
+	case !m.viewer.hex:
+		return "hex"
+	case m.viewer.meta:
+		return "metadata"
+	case m.viewer.markdown:
+		return "rendered"
+	}
+	return "text"
 }
 
 // hintsWidth is how many cells the hints take, with " · " between them.

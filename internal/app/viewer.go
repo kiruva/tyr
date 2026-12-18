@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -31,6 +32,9 @@ type viewerState struct {
 	raw   []byte
 	lines []string
 	lang  syntax.Lang
+	// widest is the longest of lines, in characters, so the footer can tell
+	// whether w would change anything without measuring every line per frame.
+	widest int
 
 	hex     bool
 	wrap    bool
@@ -96,6 +100,7 @@ func newViewer(title string, data []byte, lang syntax.Lang) viewerState {
 		numbers: true,
 		colour:  true,
 	}
+	v.widest = widestLine(v.lines)
 	// An image says what it carries before it shows its bytes.
 	// Markdown is written to be read rendered, so that is how it opens; m
 	// shows the source.
@@ -103,6 +108,7 @@ func newViewer(title string, data []byte, lang syntax.Lang) viewerState {
 	if lines, note, ok := imageReport(data); ok {
 		v.lines, v.lang = lines, syntax.None
 		v.meta, v.hex, v.markdown = true, false, false
+		v.widest = widestLine(lines)
 		v.numbers = false // a report has no line worth numbering
 	} else if note != "" {
 		v.status = note
@@ -506,6 +512,17 @@ func (m Model) textWidth() int {
 		width -= numberWidth(len(m.viewer.lines)) + 3
 	}
 	return max(width, 20)
+}
+
+// widestLine is the most characters in any of lines. It counts runes rather
+// than cells: close enough to say whether a line runs past the window, and
+// cheap enough for a big file.
+func widestLine(lines []string) int {
+	widest := 0
+	for _, line := range lines {
+		widest = max(widest, utf8.RuneCountInString(line))
+	}
+	return widest
 }
 
 // numberWidth is how many digits the line numbers need.
