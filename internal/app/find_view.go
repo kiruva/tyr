@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/pane"
 	"github.com/kiruva/tyr/internal/termsafe"
 	"github.com/kiruva/tyr/internal/ui"
@@ -31,7 +32,7 @@ func (m Model) renderFindForm() string {
 	lines := []string{
 		ui.DialogTitle.Render("Find"),
 		"",
-		ui.Faint.Render("in " + ui.TruncTail(m.find.root, contentWidth-3)),
+		ui.Faint.Render("in " + ui.TruncTail(fsutil.Tilde(m.find.root), contentWidth-3)),
 		"",
 		findRow("name", m.find.name.View(), m.find.focus == findFieldName),
 		findRow("contains", m.find.content.View(), m.find.focus == findFieldContent),
@@ -78,7 +79,7 @@ func (m Model) renderFindRunning() string {
 	content := lipgloss.JoinVertical(lipgloss.Left,
 		ui.DialogTitle.Render("Find"),
 		"",
-		"searching "+ui.TruncTail(m.find.root, contentWidth-10)+"…",
+		"searching "+ui.TruncTail(fsutil.Tilde(m.find.root), contentWidth-10)+"…",
 		"",
 		ui.DialogHint.Render("esc")+" cancel",
 	)

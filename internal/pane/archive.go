@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/termsafe"
 )
 
@@ -81,7 +82,7 @@ func (m Model) displayPath() string {
 		return m.host.Display(m.Path)
 	}
 	if m.archive == "" {
-		return m.Path
+		return fsutil.Tilde(m.Path)
 	}
 	base := filepath.Base(m.archive)
 	if m.vpath == "" {

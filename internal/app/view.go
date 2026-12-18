@@ -9,6 +9,7 @@ import (
 
 	"github.com/kiruva/tyr/internal/app/keymap"
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/rename"
 	"github.com/kiruva/tyr/internal/syntax"
 	"github.com/kiruva/tyr/internal/termsafe"
@@ -408,11 +409,11 @@ func (m Model) renderConfirm() string {
 	case fileops.OpTrash:
 		if m.undoing {
 			title = ui.DialogTitle.Render(fmt.Sprintf("Remove %d copied %s?", n, items(n)))
-			body = "They go to the trash → " + ui.TruncTail(trash.Describe(), 30)
+			body = "They go to the trash → " + ui.TruncTail(fsutil.Tilde(trash.Describe()), 30)
 			break
 		}
 		title = ui.DialogTitle.Render(fmt.Sprintf("Move %d %s to the trash?", n, items(n)))
-		body = "→ " + ui.TruncTail(trash.Describe(), 44) + "\n" + ui.Faint.Render("ctrl+z puts it back · D deletes for good")
+		body = "→ " + ui.TruncTail(fsutil.Tilde(trash.Describe()), 44) + "\n" + ui.Faint.Render("ctrl+z puts it back · D deletes for good")
 	case fileops.OpRestore:
 		title = ui.DialogTitle.Render("Restore from the trash")
 		body = "put " + termsafe.Line(trash.Label(j.Trash)) + " back"
@@ -423,16 +424,16 @@ func (m Model) renderConfirm() string {
 			ui.Faint.Render("files in the way are replaced")
 	case fileops.OpMovePairs:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Move %d %s back", len(j.Pairs), items(len(j.Pairs))))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 	case fileops.OpPack:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Pack %d %s", n, items(n)))
-		body = "→ " + ui.TruncTail(j.Out, 44) + "\n" + ui.Faint.Render(packSummary(j.Pack))
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Out), 44) + "\n" + ui.Faint.Render(packSummary(j.Pack))
 		if j.Pack.Weak() {
 			body += "\n" + ui.Danger.Render("ZipCrypto is weak — install p7zip for AES-256")
 		}
 	case fileops.OpConvert:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Convert %d %s", n, items(n)))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 		if j.Convert.Encoder != "" {
 			body += "\n" + ui.Faint.Render(j.Convert.Summary())
 		}
@@ -454,13 +455,13 @@ func (m Model) renderConfirm() string {
 			"\n" + ui.Faint.Render("This cannot be undone.")
 	case fileops.OpUnpack:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Unpack %d %s", n, archives(n)))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 	case fileops.OpUnwrap:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Unpack %d %s here", n, archives(n)))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 	case fileops.OpDownload:
 		title = ui.DialogTitle.Render(fmt.Sprintf("Download %d %s", n, items(n)))
-		body = "from " + ui.TruncTail(j.Host.String(), 44) + "\n→ " + ui.TruncTail(j.Dest, 44)
+		body = "from " + ui.TruncTail(j.Host.String(), 44) + "\n→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 		if j.Move {
 			body += "\n" + ui.Danger.Render("The originals are removed from the host.")
 		}
@@ -477,14 +478,14 @@ func (m Model) renderConfirm() string {
 			verb = "Move"
 		}
 		title = ui.DialogTitle.Render(fmt.Sprintf("%s %d %s on %s", verb, n, items(n), j.Host.String()))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(j.Dest, 44) // on the host, where ~ is not this home
 	case fileops.OpRemoteDelete:
 		title = ui.Danger.Render(fmt.Sprintf("Delete %d %s on %s?", n, items(n), j.Host.String()))
 		body = "This cannot be undone."
 	case fileops.OpRename:
 		sum := rename.Summarize(j.Renames)
 		title = ui.DialogTitle.Render(fmt.Sprintf("Rename %d %s", sum.Renamed, items(sum.Renamed)))
-		body = "in " + ui.TruncTail(j.Dest, 44)
+		body = "in " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 		if sum.Conflicts > 0 {
 			body += "\n" + ui.Faint.Render(fmt.Sprintf("%d blocked %s skipped", sum.Conflicts, items(sum.Conflicts)))
 		}
@@ -509,7 +510,7 @@ func (m Model) renderConfirm() string {
 		body = "→ " + ui.TruncTail(dest+"/", 44)
 	default: // copy / move
 		title = ui.DialogTitle.Render(fmt.Sprintf("%s %d %s", j.Op, n, items(n)))
-		body = "→ " + ui.TruncTail(j.Dest, 44)
+		body = "→ " + ui.TruncTail(fsutil.Tilde(j.Dest), 44)
 	}
 	if m.undoing {
 		if label := m.undoLabel(); label != "" {

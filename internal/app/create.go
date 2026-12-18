@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/remote"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -190,7 +191,7 @@ func (m Model) renderCreate() string {
 	}
 	return prompt{
 		title:  createVerb(m.create.dir),
-		about:  "in " + ui.TruncTail(where, contentWidth),
+		about:  "in " + ui.TruncTail(fsutil.Tilde(where), contentWidth),
 		field:  m.create.input,
 		status: m.create.status,
 		action: "create",

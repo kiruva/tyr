@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/pane"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -20,7 +21,7 @@ func (m Model) renderProps() string {
 
 	lines := []string{
 		ui.DialogTitle.Render(ui.TruncTail(s.name, contentWidth)),
-		ui.Faint.Render(ui.TruncTail(s.path, contentWidth)),
+		ui.Faint.Render(ui.TruncTail(fsutil.Tilde(s.path), contentWidth)),
 		"",
 		propsRow("type", entryKind(info)),
 	}

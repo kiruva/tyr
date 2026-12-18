@@ -25,9 +25,16 @@ func main() {
 	themeNotice := loadUserThemes()
 
 	var themeFlag, cdFile, newTheme string
+	var paths []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
+		case arg == "--":
+			// Everything after is a folder, even one whose name starts with -.
+			paths = append(paths, args[i+1:]...)
+			i = len(args)
+		case !strings.HasPrefix(arg, "-"):
+			paths = append(paths, arg)
 		case arg == "--help" || arg == "-h":
 			fmt.Print(usage)
 			return
@@ -90,7 +97,11 @@ func main() {
 		opts = append(opts, tea.WithMouseCellMotion())
 	}
 
-	model := app.New().WithSession(cfg).WithNotice(themeNotice).WithNotice(notice)
+	model, err := app.New().WithSession(cfg).WithStartPaths(paths)
+	if err != nil {
+		fail(err.Error())
+	}
+	model = model.WithNotice(themeNotice).WithNotice(notice)
 	p := tea.NewProgram(model, opts...)
 	final, err := p.Run()
 	if err != nil {
@@ -110,7 +121,9 @@ func main() {
 // usage is what --help prints.
 const usage = `tyr — a TUI file manager to rule them all
 
-usage: tyr [options]
+usage: tyr [options] [left folder [right folder]]
+
+  a folder given opens in that pane; put -- before one starting with -
 
   --theme NAME     start with a colour scheme
   --themes         list the themes, built-in and your own

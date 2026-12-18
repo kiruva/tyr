@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/rename"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -100,7 +101,7 @@ func (m Model) renameHeader() string {
 	}
 
 	left := " multi-rename · " + strings.Join(parts, " · ")
-	right := ui.TruncTail(m.ren.root, max(m.width-lipgloss.Width(left)-2, 8)) + " "
+	right := ui.TruncTail(fsutil.Tilde(m.ren.root), max(m.width-lipgloss.Width(left)-2, 8)) + " "
 	gap := max(m.width-lipgloss.Width(left)-lipgloss.Width(right), 1)
 	return ui.StatusBar.Width(m.width).Render(left + strings.Repeat(" ", gap) + right)
 }

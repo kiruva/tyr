@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/compare"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/pane"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -62,8 +63,8 @@ func (m Model) syncHeader() string {
 // syncRoots names the two directories being compared.
 func (m Model) syncRoots() string {
 	half := max(m.width/2-2, 8)
-	left := ui.TruncTail(m.sync.leftRoot, half)
-	right := ui.TruncTail(m.sync.rightRoot, half)
+	left := ui.TruncTail(fsutil.Tilde(m.sync.leftRoot), half)
+	right := ui.TruncTail(fsutil.Tilde(m.sync.rightRoot), half)
 	gap := max(m.width-lipgloss.Width(left)-lipgloss.Width(right)-2, 1)
 	return " " + ui.Title.Render(left) + strings.Repeat(" ", gap) + ui.Title.Render(right)
 }
