@@ -180,7 +180,13 @@ mouse = off      # leave the pointer to the terminal, for selecting and pasting
 ## Address bar
 
 Each pane's top line is its address bar. It follows the cursor as you walk the tree, and
-`Ctrl+L` (or `:`) turns it into an input for jumping straight to a path — `Enter` goes,
+shows your home folder as `~`, the way a shell prompt does: `~/src` is `/Users/you/src`.
+Every other place a path is shown — the bars, the dialogs, bookmarks — does the same, but
+only on the screen: `%d` and the other placeholders in a command, the `--cd-file` and the
+config all get the whole path. A remote pane's path is never shortened, since `~` there is
+another home.
+
+`Ctrl+L` (or `:`) turns the bar into an input for jumping straight to a path — `Enter` goes,
 `Esc` cancels, `Tab` completes, `↑`/`↓` cycle completions. The current path starts out
 selected: typing replaces it, so `~` `Enter` goes home and a folder's name `Enter` goes into
 it, while `End`, an arrow or `⌫` keeps it for editing. `Ctrl+W` (or `Alt+⌫`) takes off one

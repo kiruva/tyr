@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -362,7 +363,7 @@ func (m Model) renderPack() string {
 		"",
 	}
 	lines = append(lines, rows...)
-	lines = append(lines, "", ui.Faint.Render("→ "+ui.TruncTail(m.pack.dest, contentWidth-2)))
+	lines = append(lines, "", ui.Faint.Render("→ "+ui.TruncTail(fsutil.Tilde(m.pack.dest), contentWidth-2)))
 
 	if m.pack.opts().Weak() {
 		lines = append(lines, ui.Danger.Render("ZipCrypto is weak — install p7zip for AES-256"))
@@ -431,7 +432,7 @@ func (m Model) renderUnpackPw() string {
 
 	p := prompt{
 		title:  "Password needed",
-		about:  "for " + ui.TruncTail(arc, contentWidth-4),
+		about:  "for " + ui.TruncTail(fsutil.Tilde(arc), contentWidth-4),
 		field:  m.unpackPw.input,
 		action: "unpack",
 	}

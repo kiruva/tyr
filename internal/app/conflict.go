@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/pane"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -87,7 +88,7 @@ func (m Model) renderConflict() string {
 	name := filepath.Base(c.Dst)
 
 	title := ui.Danger.Render("Already there")
-	subject := ui.Faint.Render("in "+ui.TruncTail(filepath.Dir(c.Dst), contentWidth-3)) + "\n" +
+	subject := ui.Faint.Render("in "+ui.TruncTail(fsutil.Tilde(filepath.Dir(c.Dst)), contentWidth-3)) + "\n" +
 		ui.TruncTail(name, contentWidth)
 
 	lines := []string{

@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/syntax"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -321,7 +322,7 @@ func optionSafe(name string) string {
 func (m Model) renderCommand() string {
 	return prompt{
 		title:  "Run a command",
-		about:  "in " + ui.TruncTail(m.command.dir, contentWidth-3),
+		about:  "in " + ui.TruncTail(fsutil.Tilde(m.command.dir), contentWidth-3),
 		field:  m.command.input,
 		note:   "%f name · %F path · %s selection · %d dir · %D other",
 		status: m.command.status,

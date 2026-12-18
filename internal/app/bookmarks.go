@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/config"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -185,7 +186,7 @@ func (m Model) renderBookmarks() string {
 	pathW := contentWidth - 2 - bookmarkNameCol - 1
 	for i, mark := range m.bookmarks.marks {
 		name := ui.PadRight(ui.TruncTail(mark.Name, bookmarkNameCol), bookmarkNameCol)
-		path := ui.PadRight(ui.TruncTail(mark.Path, pathW), pathW)
+		path := ui.PadRight(ui.TruncTail(fsutil.Tilde(mark.Path), pathW), pathW)
 
 		if i != m.bookmarks.cursor {
 			lines = append(lines, "  "+name+" "+ui.Faint.Render(path))
@@ -216,7 +217,7 @@ func (m Model) renderBookmarks() string {
 func (m Model) renderBookmarkAdd() string {
 	return prompt{
 		title:  "Bookmark this directory",
-		about:  ui.TruncTail(m.bookmarkAdd.path, contentWidth),
+		about:  ui.TruncTail(fsutil.Tilde(m.bookmarkAdd.path), contentWidth),
 		field:  m.bookmarkAdd.input,
 		status: m.bookmarkAdd.status,
 		action: "save",

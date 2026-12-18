@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/fileops"
+	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/metastrip"
 	"github.com/kiruva/tyr/internal/ui"
 )
@@ -330,7 +331,7 @@ func (m Model) renderConvert() string {
 	}
 
 	lines = append(lines, "",
-		ui.Faint.Render("→ "+ui.TruncTail(s.dest, contentWidth-2)),
+		ui.Faint.Render("→ "+ui.TruncTail(fsutil.Tilde(s.dest), contentWidth-2)),
 		ui.Faint.Render(ui.TruncTail(convertExample(s.srcs, s.info(), s.audio), contentWidth)),
 	)
 	if s.inPlace && s.images {
