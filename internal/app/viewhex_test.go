@@ -165,3 +165,43 @@ func TestBinaryTextComesWhenAskedFor(t *testing.T) {
 		t.Errorf("x again does not bring the dump back")
 	}
 }
+
+// Every way of moving the viewer's ? overlay lists moves the view, the way it
+// says: a line, half a page, a page, the ends.
+func TestViewerMovesTheWayItsHelpSays(t *testing.T) {
+	m, _ := openBinary(t, 64<<10)
+	page := m.(Model).viewport.Height
+	help := m.(Model).viewerHelpRows()
+	listed := func(k string) bool {
+		for _, r := range help {
+			if strings.Contains(" "+r.key+" ", " "+k+" ") {
+				return true
+			}
+		}
+		return false
+	}
+	for _, step := range []struct {
+		key, label string
+		want       func(before int) int
+	}{
+		{"j", "j", func(b int) int { return b + 1 }},
+		{"k", "k", func(b int) int { return b - 1 }},
+		{" ", "Space", func(b int) int { return b + page }},
+		{"b", "b", func(b int) int { return b - page }},
+		{"d", "d", func(b int) int { return b + page/2 }},
+		{"u", "u", func(b int) int { return b - page/2 }},
+		{"G", "G", func(int) int { return hexLineCount(make([]byte, 64<<10)) - page }},
+		{"g", "g", func(int) int { return 0 }},
+	} {
+		if !listed(step.label) {
+			t.Errorf("the help does not list %s", step.label)
+		}
+		m = press(t, m, "pgdown")
+		m = press(t, m, "pgdown")
+		before := m.(Model).viewport.YOffset
+		m = press(t, m, step.key)
+		if got, want := m.(Model).viewport.YOffset, step.want(before); got != want {
+			t.Errorf("%s moved from row %d to %d, want %d", step.label, before, got, want)
+		}
+	}
+}

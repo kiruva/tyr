@@ -1135,6 +1135,8 @@ The pager has the four switches a pager is asked for:
 
 | Key   | What it does                                                            |
 | ----- | ----------------------------------------------------------------------- |
+| `↑` `↓` | a line (also `k` `j`)                                                  |
+| `PgUp` `PgDn` | a page (also `b` and `Space`); `u` `d` half a page               |
 | `g` `G` | the top and the end (also `Home` and `End`)                            |
 | `/`   | find text — the file narrows to the hits as you type                     |
 | `n`   | next hit; `N` the previous one, both wrapping around the file            |
@@ -1148,6 +1150,9 @@ The pager has the four switches a pager is asked for:
 | `e`   | hand this file to the editor, on the line at the top of the window       |
 | `q`   | close (`Esc` clears the search first, if there is one)                   |
 | `?`   | every key the viewer has for what is open; any key puts the list away    |
+
+A Mac keyboard has no `PgUp`, `PgDn`, `Home` or `End`: they are `fn` with `↑` `↓` `←` `→`,
+and the viewer's `?` list says so on a Mac. The letters do the same in any terminal.
 
 Everything the pager draws is built from the bytes it was handed, so each of those is a
 re-render rather than a re-read — which is why **a binary file opens instead of being
