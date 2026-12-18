@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -21,26 +22,32 @@ type helpRow struct{ key, desc string }
 func (m Model) viewerHelpRows() []helpRow {
 	v := m.viewer
 	if v.treeOn {
-		return []helpRow{
-			{"↑ ↓ PgUp PgDn", "move"},
-			{"Home End", "top / bottom"},
-			{"→ / ←", "open, step in / close, go to parent"},
-			{"Enter Space", "open or close"},
-			{"* / -", "open all below / close all"},
-			{"/", "find in keys and values"},
-			{"n / N", "next / previous hit"},
-			{"y", "copy the row's jq path"},
-			{"t", "back to the text"},
-			{"e", "edit the file"},
-			{"q Esc", "close the viewer"},
-		}
+		return append(append([]helpRow{
+			{"↑ ↓  k j", "a row up / down"},
+			{"PgUp PgDn", "a page up / down (also ctrl+u ctrl+d)"},
+			{"Home End  g G", "the top / the bottom"},
+		}, macKeysRow()...),
+			helpRow{"→ / ←  l / h", "open, step in / close, go to parent"},
+			helpRow{"Enter Space", "open or close"},
+			helpRow{"* / -", "open all below / close all"},
+			helpRow{"/", "find in keys and values"},
+			helpRow{"n / N", "next / previous hit"},
+			helpRow{"y", "copy the row's jq path"},
+			helpRow{"t", "back to the text"},
+			helpRow{"e", "edit the file"},
+			helpRow{"q Esc", "close the viewer"},
+		)
 	}
 
-	rows := []helpRow{
-		{"↑ ↓ PgUp PgDn", "scroll"},
-		{"/", "find text"},
-		{"n / N", "next / previous hit"},
-	}
+	rows := append(append([]helpRow{
+		{"↑ ↓  k j", "a line up / down"},
+		{"PgUp PgDn  b Space", "a page up / down"},
+		{"u d", "half a page up / down"},
+		{"Home End  g G", "the top / the end"},
+	}, macKeysRow()...),
+		helpRow{"/", "find text"},
+		helpRow{"n / N", "next / previous hit"},
+	)
 	switch {
 	case m.showingMarkdown():
 		rows = append(rows, helpRow{"m", "show the source"})
@@ -102,4 +109,16 @@ func (m Model) renderViewerHelp() string {
 	content := lipgloss.JoinVertical(lipgloss.Left,
 		ui.DialogTitle.Render(title), "", strings.Join(lines, "\n"), "", ui.Faint.Render("any key to close"))
 	return overlay(m.width, m.height, ui.Dialog.Render(content))
+}
+
+// macKeysRow says where PgUp, PgDn, Home and End are on a Mac keyboard, which
+// has none of them: fn and the arrows.
+func macKeysRow() []helpRow {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	return []helpRow{
+		{"fn ↑ ↓", "PgUp PgDn on a Mac keyboard"},
+		{"fn ← →", "Home End on a Mac keyboard"},
+	}
 }

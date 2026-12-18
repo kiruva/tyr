@@ -93,14 +93,18 @@ func newViewer(title string, data []byte, lang syntax.Lang) viewerState {
 		laid:    &laidLines{},
 		title:   title,
 		raw:     data,
-		lines:   splitLines(data),
 		lang:    lang,
 		hex:     binary,
 		binary:  binary,
 		numbers: true,
 		colour:  true,
 	}
-	v.widest = widestLine(v.lines)
+	if !binary {
+		// A binary file's lines are only wanted if x leaves the hex dump,
+		// and splitting a big one is most of a second (see textLines).
+		v.lines = splitLines(data)
+		v.widest = widestLine(v.lines)
+	}
 	// An image says what it carries before it shows its bytes.
 	// Markdown is written to be read rendered, so that is how it opens; m
 	// shows the source.
@@ -161,6 +165,12 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "e":
 		return m.editViewed()
+	case "g", "home":
+		m.viewport.GotoTop()
+		return m, nil
+	case "G", "end":
+		m.viewport.GotoBottom()
+		return m, nil
 	case "/":
 		return m.openViewSearch()
 	case "n":
@@ -181,6 +191,7 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "x":
 		m.viewer.hex = !m.viewer.hex
+		m.viewer.textLines()
 		m.viewer.status = "hex " + onOffWord(m.viewer.hex)
 		if m.viewer.meta && !m.viewer.hex {
 			m.viewer.status = "metadata"
@@ -308,9 +319,13 @@ func (m *Model) findMatches() {
 	}
 
 	needle := strings.ToLower(m.viewer.query)
-	for i, line := range m.viewerLines() {
-		if strings.Contains(strings.ToLower(line), needle) {
-			m.viewer.matches = append(m.viewer.matches, i)
+	if m.viewer.hex {
+		m.viewer.matches = hexMatches(m.viewer.raw, needle)
+	} else {
+		for i, line := range m.viewerLines() {
+			if strings.Contains(strings.ToLower(line), needle) {
+				m.viewer.matches = append(m.viewer.matches, i)
+			}
 		}
 	}
 	if len(m.viewer.matches) == 0 {
@@ -346,7 +361,14 @@ func (m *Model) jumpToMatch(index int) {
 // the scroll position so a toggle does not lose the reader's place.
 func (m *Model) refreshViewer() {
 	offset := m.viewport.YOffset
-	m.viewport.SetContent(strings.Join(m.renderViewerLines(), "\n"))
+	if m.viewer.hex {
+		// Only the rows in the window are ever drawn (see viewerBody); the
+		// viewport is given as many empty lines, which is all its scrolling
+		// needs to know.
+		m.viewport.SetContent(strings.Repeat("\n", hexLineCount(m.viewer.raw)-1))
+	} else {
+		m.viewport.SetContent(strings.Join(m.renderViewerLines(), "\n"))
+	}
 	m.viewport.SetYOffset(offset)
 }
 
@@ -566,43 +588,6 @@ func wrapLines(lines []string, width int) []string {
 		out = append(out, strings.Split(ansi.Hardwrap(line, width, true), "\n")...)
 	}
 	return out
-}
-
-// hexDump renders the classic three columns: offset, bytes, and the printable
-// characters they stand for.
-func hexDump(data []byte) []string {
-	if len(data) == 0 {
-		return []string{"(empty)"}
-	}
-
-	lines := make([]string, 0, len(data)/hexBytesPerLine+1)
-	for start := 0; start < len(data); start += hexBytesPerLine {
-		end := min(start+hexBytesPerLine, len(data))
-		chunk := data[start:end]
-
-		var hex, text strings.Builder
-		for i := 0; i < hexBytesPerLine; i++ {
-			if i == hexBytesPerLine/2 {
-				hex.WriteByte(' ')
-			}
-			if i < len(chunk) {
-				fmt.Fprintf(&hex, "%02x ", chunk[i])
-				text.WriteByte(printable(chunk[i]))
-				continue
-			}
-			hex.WriteString("   ")
-		}
-		lines = append(lines, fmt.Sprintf("%08x  %s |%s|", start, hex.String(), text.String()))
-	}
-	return lines
-}
-
-// printable is the character a byte stands for in the hex dump's right column.
-func printable(b byte) byte {
-	if b >= 0x20 && b < 0x7f {
-		return b
-	}
-	return '.'
 }
 
 // onOffWord says which way a toggle went, for the status line.
