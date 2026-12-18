@@ -147,5 +147,6 @@ func (m Model) viewerBody() string {
 func (v *viewerState) textLines() {
 	if v.lines == nil && !v.hex {
 		v.lines = splitLines(v.raw)
+		v.widest = widestLine(v.lines)
 	}
 }

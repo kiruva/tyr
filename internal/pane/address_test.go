@@ -1,6 +1,7 @@
 package pane
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,4 +239,36 @@ func TestAddressBarDeletesASegment(t *testing.T) {
 	if got := m.addr.Value(); got != "/home/me/" {
 		t.Errorf("after alt+backspace: %q", got)
 	}
+}
+
+// Editing a path longer than the bar scrolls it within the one line: moving
+// back through it or deleting never wraps part of it onto a second line.
+func TestAddressBarStaysOneLine(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a-rather-long-folder-name", "another-long-folder-name",
+		"yet-another-long-folder-name", "and-one-more-for-good-measure")
+	if err := os.MkdirAll(filepath.Join(dir, "sub-folder"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := New(dir)
+	m.SetSize(40, 20)
+	m.BeginEditPath()
+	keepSeed(&m)
+	check := func(step string) {
+		t.Helper()
+		v := m.addrView(38, true)
+		if w, h := lipgloss.Width(v), lipgloss.Height(v); h != 1 || w > 38 {
+			t.Fatalf("%s: the address bar is %d lines and %d wide: %q", step, h, w, v)
+		}
+	}
+	for i := 0; i < len(dir)+5; i++ {
+		m.UpdateAddr(tea.KeyMsg{Type: tea.KeyLeft})
+		check(fmt.Sprintf("left ×%d", i+1))
+	}
+	m.UpdateAddr(tea.KeyMsg{Type: tea.KeyEnd})
+	for i := 0; i < 60; i++ {
+		m.UpdateAddr(tea.KeyMsg{Type: tea.KeyBackspace})
+		check(fmt.Sprintf("backspace ×%d", i+1))
+	}
+	typeAddr(&m, "/su")
+	check("typing towards a suggestion")
 }

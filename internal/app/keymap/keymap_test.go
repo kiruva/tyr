@@ -1,6 +1,12 @@
 package keymap
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+)
 
 func TestKeyLabels(t *testing.T) {
 	cases := map[string]string{
@@ -12,8 +18,8 @@ func TestKeyLabels(t *testing.T) {
 			t.Errorf("prettyKey(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := keyLabel([]string{"f8", "delete", "d"}); got != "F8/del" {
-		t.Errorf("keyLabel = %q, want the first two", got)
+	if got := keyLabel([]string{"f8", "delete", "d"}); got != "F8/del/d" {
+		t.Errorf("keyLabel = %q, want every key", got)
 	}
 }
 
@@ -64,4 +70,27 @@ func mustSpec(t *testing.T, id string) Spec {
 		t.Fatalf("no action %q", id)
 	}
 	return spec
+}
+
+// Every key an action has is in the overlay, and a long label never runs into
+// its description.
+func TestHelpShowsEveryKeyApart(t *testing.T) {
+	body := ansi.Strip(helpColumns(Default(), 200))
+	for _, want := range []string{"F8/del/d", "enter/l/→", "⌫/h/←", "pgup/ctrl+u page up"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the overlay does not show %q", want)
+		}
+	}
+}
+
+// Two columns where they fit; one, to scroll, where they do not.
+func TestHelpFitsTheWindow(t *testing.T) {
+	for _, width := range []int{80, 60} {
+		if w := lipgloss.Width(Help(Default(), width, 100, 0)); w > width {
+			t.Errorf("at %d columns the overlay is %d wide", width, w)
+		}
+	}
+	if HelpHeight(Default(), 200) >= HelpHeight(Default(), 80) {
+		t.Error("a wide window does not get two columns")
+	}
 }

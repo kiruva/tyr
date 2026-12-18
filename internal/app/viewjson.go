@@ -19,6 +19,7 @@ func (m *Model) togglePretty() {
 	switch {
 	case v.pretty:
 		v.lines, v.plain, v.pretty = v.plain, nil, false
+		v.widest = widestLine(v.lines)
 		v.status = "pretty off"
 	case v.hex || v.meta:
 		v.status = "pretty is for JSON text"
@@ -30,6 +31,7 @@ func (m *Model) togglePretty() {
 			return
 		}
 		v.plain, v.lines, v.pretty = v.lines, splitLines([]byte(text)), true
+		v.widest = widestLine(v.lines)
 		v.status = "pretty" + note
 	}
 
