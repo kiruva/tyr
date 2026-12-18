@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -166,6 +168,9 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "w":
 		m.viewer.wrap = !m.viewer.wrap
 		m.viewer.status = "wrap " + onOffWord(m.viewer.wrap)
+		if !m.viewer.hex && !m.showingMarkdown() {
+			m.refindMatches() // over the dump or the rendering, wrap changes nothing
+		}
 		m.refreshViewer()
 		return m, nil
 	case "#":
@@ -179,6 +184,7 @@ func (m Model) onViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.viewer.meta && !m.viewer.hex {
 			m.viewer.status = "metadata"
 		}
+		m.refindMatches()
 		m.refreshViewer()
 		return m, nil
 	case "p":
@@ -301,15 +307,44 @@ func (m *Model) findMatches() {
 		return
 	}
 
-	needle := strings.ToLower(m.viewer.query)
+	needle := foldRunes(m.viewer.query)
 	for i, line := range m.viewerLines() {
-		if strings.Contains(strings.ToLower(line), needle) {
+		if containsFold(line, needle) {
 			m.viewer.matches = append(m.viewer.matches, i)
 		}
 	}
 	if len(m.viewer.matches) == 0 {
 		m.viewer.status = "no match for " + m.viewer.query
 	}
+}
+
+// refindMatches finds the hits again in a layout that has just changed: they
+// are line numbers, and the old ones point into the layout that was. The
+// current hit becomes the first one from the top of the window down, so n
+// carries on from where the reader is.
+func (m *Model) refindMatches() {
+	if m.viewer.query == "" {
+		return
+	}
+	status := m.viewer.status
+	m.findMatches()
+	if len(m.viewer.matches) == 0 {
+		return // findMatches has said so
+	}
+	m.viewer.status = status
+	for i, line := range m.viewer.matches {
+		if line >= m.viewport.YOffset {
+			m.viewer.current = i
+			break
+		}
+	}
+}
+
+// widthShapesLines says whether the lines on screen depend on the window's
+// width: wrapped text and the Markdown rendering do, the dump and plain text
+// do not.
+func (m Model) widthShapesLines() bool {
+	return !m.viewer.hex && (m.viewer.wrap || m.showingMarkdown())
 }
 
 // stepMatch moves to the next or previous hit, wrapping around the file.
@@ -474,29 +509,78 @@ func styleFor(kind syntax.Kind) lipgloss.Style {
 	}
 }
 
-// markMatches highlights every occurrence of the query in one line.
+// markMatches highlights every occurrence of the query in one line, case
+// ignored. The hits are found in the line as written, never in a lowered copy:
+// lowering can change a line's length (a byte that is not UTF-8 becomes a
+// three-byte �, İ becomes two runes), and then a hit's place in the copy is
+// not its place in the line.
 func markMatches(line, query string, current bool) (string, bool) {
 	style := ui.Match
 	if current {
 		style = ui.MatchCurrent
 	}
 
-	lower, needle := strings.ToLower(line), strings.ToLower(query)
-	if !strings.Contains(lower, needle) {
-		return line, false
-	}
-
+	needle := foldRunes(query)
 	var b strings.Builder
+	found := false
 	for {
-		at := strings.Index(lower, needle)
-		if at < 0 {
+		start, end := indexFold(line, needle)
+		if start < 0 {
+			if !found {
+				return line, false
+			}
 			b.WriteString(line)
 			return b.String(), true
 		}
-		b.WriteString(line[:at])
-		b.WriteString(style.Render(line[at : at+len(needle)]))
-		line, lower = line[at+len(needle):], lower[at+len(needle):]
+		found = true
+		b.WriteString(line[:start])
+		b.WriteString(style.Render(line[start:end]))
+		line = line[end:]
 	}
+}
+
+// containsFold says whether line holds the needle foldRunes made, case
+// ignored, by the same rule markMatches marks it by.
+func containsFold(line string, needle []rune) bool {
+	start, _ := indexFold(line, needle)
+	return start >= 0
+}
+
+// foldRunes is the query as indexFold wants it: one lowered rune for each of
+// its own.
+func foldRunes(query string) []rune {
+	runes := []rune(query)
+	for i, r := range runes {
+		runes[i] = unicode.ToLower(r)
+	}
+	return runes
+}
+
+// indexFold is where the first hit for needle starts and ends in s, in bytes
+// of s, or -1 for none. Each rune of s is lowered on its own, so a hit always
+// covers whole runes of s, and a byte that is not UTF-8 is one rune that
+// lowers to nothing a typed query holds.
+func indexFold(s string, needle []rune) (start, end int) {
+	if len(needle) == 0 {
+		return -1, -1
+	}
+	for i := 0; i < len(s); {
+		j, k := i, 0
+		for k < len(needle) && j < len(s) {
+			r, w := utf8.DecodeRuneInString(s[j:])
+			if r == utf8.RuneError && w == 1 || unicode.ToLower(r) != needle[k] {
+				break
+			}
+			j += w
+			k++
+		}
+		if k == len(needle) {
+			return i, j
+		}
+		_, w := utf8.DecodeRuneInString(s[i:])
+		i += w
+	}
+	return -1, -1
 }
 
 // textWidth is how much room a line of the file has, after the gutter.

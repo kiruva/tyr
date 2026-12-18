@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kiruva/tyr/internal/mdrender"
+	"github.com/kiruva/tyr/internal/ui"
 )
 
 // openIn writes a file, opens it in the viewer, and hands back the model.
@@ -464,4 +465,97 @@ func TestViewerEditFromTreeOpensAtTop(t *testing.T) {
 	if line, _ := app.editor.Cursor(); line != 1 {
 		t.Errorf("the editor opened on line %d, want 1", line)
 	}
+}
+
+// A hit is marked where it is in the line as written, whatever lowering the
+// rest of the line would do to its length: bytes that are not UTF-8, and
+// letters whose lower case is longer or shorter than they are.
+func TestMarkMatchesKeepsTheLineWhole(t *testing.T) {
+	withColour(t)
+	for _, c := range []struct{ line, query, hit string }{
+		{"ab\xffab", "b", "b"},                       // not UTF-8: lowering would widen it to �
+		{"\xff\xfe NEEDLE \xff", "needle", "NEEDLE"}, // a binary line, seen as text
+		{"İstanbul x", "x", "x"},                     // İ lowers to two runes
+		{"Ⱥ then Ⱥ", "ⱥ", "Ⱥ"},                       // Ⱥ is two bytes, ⱥ three
+		{"degrees \u212a", "k", "\u212a"},            // the Kelvin sign lowers to k
+	} {
+		got, ok := markMatches(c.line, c.query, false)
+		if !ok {
+			t.Errorf("markMatches(%q, %q) found nothing", c.line, c.query)
+			continue
+		}
+		marked := ui.Match.Render(c.hit)
+		if !strings.Contains(got, marked) {
+			t.Errorf("markMatches(%q, %q) = %q, want %q marked", c.line, c.query, got, c.hit)
+		}
+		// ansi.Strip would drop the stray bytes too: take the marks off by hand.
+		if plain := strings.ReplaceAll(got, marked, c.hit); plain != c.line {
+			t.Errorf("markMatches(%q, %q) changed the text to %q", c.line, c.query, plain)
+		}
+	}
+	if _, ok := markMatches("abc", "", false); ok {
+		t.Error("an empty query marked something")
+	}
+}
+
+// A search in a binary's hex dump, then x to see it as text, draws the hits
+// in the text: lines that are not UTF-8 used to crash it.
+func TestViewerSearchSurvivesLeavingHex(t *testing.T) {
+	withColour(t)
+	m := openIn(t, "blob.bin", "\x00\xff\xfeab\xff\nab\xc3\n\xffab")
+	if !m.(Model).viewer.hex {
+		t.Fatal("the binary did not open in hex")
+	}
+	m = press(t, m, "/")
+	m = typeKeys(t, m, "ab")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = press(t, m, "x")
+
+	app := m.(Model)
+	if app.viewer.hex {
+		t.Fatal("x did not leave the hex dump")
+	}
+	if n := strings.Count(app.View(), ui.Match.Render("ab")); n < 2 {
+		t.Errorf("the text shows %d marked hits, want them marked:\n%s", n, app.View())
+	}
+}
+
+// The hits are lines of the layout on screen, so whatever lays the file out
+// anew — x, w, a narrower window — finds them again: the old line numbers
+// would point n at lines without the word on.
+func TestViewerSearchFollowsTheLayout(t *testing.T) {
+	long := strings.Repeat("filler ", 40) + "needle"
+	m := openIn(t, "notes.txt", "alpha\n"+long+"\nbeta\nneedle\n")
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	m = press(t, m, "/")
+	m = typeKeys(t, m, "needle")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	check := func(after string, wantSome bool) {
+		t.Helper()
+		app := m.(Model)
+		lines := app.viewerLines()
+		if wantSome && len(app.viewer.matches) == 0 {
+			t.Errorf("after %s no hits are left", after)
+		}
+		for _, n := range app.viewer.matches {
+			if n >= len(lines) || !strings.Contains(strings.ToLower(lines[n]), "needle") {
+				t.Errorf("after %s hit %d is not a line with the word: matches %v", after, n, app.viewer.matches)
+			}
+		}
+		if app.viewer.current >= max(len(app.viewer.matches), 1) {
+			t.Errorf("after %s the current hit %d is past the %d there are", after, app.viewer.current, len(app.viewer.matches))
+		}
+	}
+	check("the search", true)
+	m = press(t, m, "x")
+	check("x", true)
+	m = press(t, m, "x")
+	check("x again", true)
+	m = press(t, m, "w")
+	check("w", true)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 30})
+	check("a narrower window", true)
+	m = press(t, m, "w")
+	check("w again", true)
 }
