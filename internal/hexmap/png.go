@@ -92,12 +92,22 @@ func pngLabel(typ string, d []byte) string {
 
 // byteCount is n with its unit: "1 byte", "8,192 bytes".
 func byteCount(n int) string {
+	return counted(n, "byte", "bytes")
+}
+
+// counted is n things, with thousands marked: "1 entry", "11,205 symbols".
+func counted(n int, one, many string) string {
 	if n == 1 {
-		return "1 byte"
+		return "1 " + one
 	}
+	return grouped(n) + " " + many
+}
+
+// grouped is n with its thousands marked: 44,100.
+func grouped(n int) string {
 	s := fmt.Sprint(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
 		s = s[:i] + "," + s[i:]
 	}
-	return s + " bytes"
+	return s
 }

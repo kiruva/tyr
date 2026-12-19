@@ -1177,7 +1177,13 @@ The dump is written a screen at a time as you scroll, never all at once, so even
 JPEG a column beside the bytes names each part of the file where it begins — `▸ IHDR
 1920×1080 8-bit RGBA`, `▸ APP1 Exif metadata, 200 bytes`, `▸ frame 2, 16×8 at 0,0` — and marks
 the rows inside it with `│`; the top row says which part it is in when that began further up.
-Bytes after the end of the image are named too, since that is where things get hidden. A note
+Bytes after the end of the image are named too, since that is where things get hidden.
+
+Programs get the same: Linux and other ELF files, macOS Mach-O files (a universal binary's
+architectures each in their place) and Windows PE files. The column names the headers, each
+section by name (`▸ section __TEXT,__text, 4,291,793 bytes`), the symbol and string tables,
+a code signature, and padding between sections; bytes appended after a Windows program's
+sections — an installer's payload, as a rule — are named as such. A note
 longer than the window is cut at its edge: widen the window to read it. A file that breaks its
 own format is mapped up to where it breaks, and the rest is `(unreadable from here)`.
 

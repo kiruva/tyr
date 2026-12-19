@@ -41,7 +41,9 @@ func For(data []byte) Map {
 	return nil
 }
 
-var parsers = []func([]byte) (Map, bool){pngMap, gifMap, jpegMap}
+var parsers = []func([]byte) (Map, bool){
+	pngMap, gifMap, jpegMap, elfMap, machoMap, peMap,
+}
 
 // Starting is the regions that begin in [lo, hi): the ones a row of the dump
 // covering those bytes introduces.
