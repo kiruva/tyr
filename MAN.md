@@ -1173,6 +1173,14 @@ refused**. It comes up in hex, and `x` switches back if you want to see it as te
 The dump is written a screen at a time as you scroll, never all at once, so even the full
 16 MB opens straight away.
 
+**In a window 100 columns or wider, the dump says what it is looking at.** For a PNG, GIF or
+JPEG a column beside the bytes names each part of the file where it begins — `▸ IHDR
+1920×1080 8-bit RGBA`, `▸ APP1 Exif metadata, 200 bytes`, `▸ frame 2, 16×8 at 0,0` — and marks
+the rows inside it with `│`; the top row says which part it is in when that began further up.
+Bytes after the end of the image are named too, since that is where things get hidden. A note
+longer than the window is cut at its edge: widen the window to read it. A file that breaks its
+own format is mapped up to where it breaks, and the rest is `(unreadable from here)`.
+
 **JSON can be read as a tree.** `t` shows the document with its top level open, each object
 and array summed up (`{12 keys}`, `[340 items]`) and each value as written. In it:
 

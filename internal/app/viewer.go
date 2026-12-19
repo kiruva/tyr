@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/kiruva/tyr/internal/hexmap"
 	"github.com/kiruva/tyr/internal/jsontree"
 	"github.com/kiruva/tyr/internal/mdrender"
 	"github.com/kiruva/tyr/internal/syntax"
@@ -30,8 +31,11 @@ const hexBytesPerLine = 16
 type viewerState struct {
 	title string
 	raw   []byte
-	lines []string
-	lang  syntax.Lang
+	// regions is the file's structure for the hex dump's notes column, nil
+	// for a format hexmap does not know.
+	regions hexmap.Map
+	lines   []string
+	lang    syntax.Lang
 	// widest is the longest of lines, in characters, so the footer can tell
 	// whether w would change anything without measuring every line per frame.
 	widest int
@@ -93,6 +97,7 @@ func newViewer(title string, data []byte, lang syntax.Lang) viewerState {
 		laid:    &laidLines{},
 		title:   title,
 		raw:     data,
+		regions: hexmap.For(data),
 		lang:    lang,
 		hex:     binary,
 		binary:  binary,
