@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+
+	"github.com/kiruva/tyr/internal/ui"
 )
 
 // The hex dump is never built whole. Row n of it is always the same sixteen
@@ -124,22 +126,62 @@ func (m Model) viewerBody() string {
 	if len(m.viewer.matches) > 0 && m.viewer.current < len(m.viewer.matches) {
 		currentLine = m.viewer.matches[m.viewer.current]
 	}
+	notes := m.viewer.regions != nil && m.width >= hexNotesWidth
 	rows := make([]string, 0, max(bottom-top, 0))
 	buf := make([]byte, 0, hexRowWidth)
 	for n := top; n < bottom; n++ {
-		row := string(appendHexLine(buf[:0], m.viewer.raw, n))
+		line := appendHexLine(buf[:0], m.viewer.raw, n)
+		short := hexRowWidth - len(line) // the last row of a file, as a rule
+		row := string(line)
 		if m.viewer.query != "" {
 			if marked, ok := markMatches(row, m.viewer.query, n == currentLine); ok {
 				row = marked
 			}
 		}
+		if notes {
+			row += strings.Repeat(" ", max(short, 0)) + "  " + ui.Faint.Render(m.hexNote(n, n == top))
+		}
 		rows = append(rows, row)
 	}
 
+	// A note longer than the window is cut at its edge by the viewport:
+	// widening the window shows the rest.
 	window := m.viewport
 	window.YOffset = 0
 	window.SetContent(strings.Join(rows, "\n"))
 	return window.View()
+}
+
+// hexNotesWidth is the narrowest window the notes column is drawn in: the
+// 78 columns of a row, a gap, and room for the start of a note.
+const hexNotesWidth = 100
+
+// hexNote is what row n of the dump says about the file's structure: the
+// parts that begin in it, each with ▸, or │ when it is inside a part that
+// began above. On the top row of the window, first says which part that is,
+// since its ▸ has scrolled away.
+func (m Model) hexNote(n int, first bool) string {
+	lo := n * hexBytesPerLine
+	starting := m.viewer.regions.Starting(lo, lo+hexBytesPerLine)
+	if len(starting) == 0 {
+		r, ok := m.viewer.regions.Covering(lo)
+		switch {
+		case !ok:
+			return ""
+		case first && r.Start < lo:
+			return "│ " + r.Label + ", continued"
+		}
+		return "│"
+	}
+	labels := make([]string, len(starting))
+	for i, r := range starting {
+		labels[i] = "▸ " + r.Label
+	}
+	note := strings.Join(labels, " · ")
+	if starting[0].Start > lo {
+		note = "│ " + note // the row starts inside the part before
+	}
+	return note
 }
 
 // textLines splits the file into lines the first time they are wanted: a
