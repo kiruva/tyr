@@ -136,5 +136,9 @@ func appName(seg []byte) string {
 			return k.name + ", " + byteCount(len(seg))
 		}
 	}
+	// APP11 JUMBF boxes: "JP", then a box whose description says c2pa.
+	if bytes.HasPrefix(seg, []byte("JP")) && bytes.Contains(seg[:min(len(seg), 64)], []byte("c2pa")) {
+		return c2pa + ", " + byteCount(len(seg))
+	}
 	return byteCount(len(seg))
 }

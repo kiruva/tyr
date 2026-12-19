@@ -1183,7 +1183,27 @@ Programs get the same: Linux and other ELF files, macOS Mach-O files (a universa
 architectures each in their place) and Windows PE files. The column names the headers, each
 section by name (`▸ section __TEXT,__text, 4,291,793 bytes`), the symbol and string tables,
 a code signature, and padding between sections; bytes appended after a Windows program's
-sections — an installer's payload, as a rule — are named as such. A note
+sections — an installer's payload, as a rule — are named as such.
+
+So do archives and other containers:
+
+- **ZIP**, and everything built on it (`.jar`, `.docx`/`.xlsx`/`.pptx`, `.epub`, `.apk`): each
+  entry by name, how it is packed and its sizes, then the central directory.
+- **tar**: each entry's header and contents, long names included.
+- **MP4, QuickTime, M4A, HEIC and AVIF**: each box, with the brand, length, track sizes,
+  codec and handler where the box says them.
+- **WAV, AVI and WebP**: each chunk — `fmt, PCM 44,100 Hz stereo 16-bit`, the image size,
+  metadata text.
+- **SQLite**: every page, with the table or index it belongs to, read from the schema, and
+  whether it is a leaf, interior, overflow or free page.
+- **Binary property lists**: each object (strings, numbers, dates, arrays, dictionaries), the
+  offset table and the trailer.
+
+The viewer holds the first 16 MB of a file, so a bigger archive or video is mapped as far as
+that: a ZIP's entries are found from the front, without the directory at its end.
+
+Images that carry C2PA content credentials — the signed record of where an image came from,
+which AI image makers and some cameras add — have that part named in PNG, JPEG and WebP. A note
 longer than the window is cut at its edge: widen the window to read it. A file that breaks its
 own format is mapped up to where it breaks, and the rest is `(unreadable from here)`.
 

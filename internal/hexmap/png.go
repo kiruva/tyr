@@ -70,6 +70,8 @@ func pngLabel(typ string, d []byte) string {
 		}
 	case "eXIf":
 		return "eXIf metadata, " + byteCount(len(d))
+	case "caBX":
+		return "caBX, " + c2pa + ", " + byteCount(len(d))
 	case "iCCP":
 		if name, _, ok := bytes.Cut(d, []byte{0}); ok {
 			return "iCCP colour profile " + text(name)

@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"os"
 	"strings"
 	"testing"
 )
@@ -223,7 +224,9 @@ func TestByteCount(t *testing.T) {
 func FuzzFor(f *testing.F) {
 	t := &testing.T{}
 	for _, seed := range [][]byte{pngFile(t), gifFile(t, 2), jpegFile(t), []byte(pngSignature), []byte("GIF89a"), {0xff, 0xd8, 0xff},
-		elfFile(), machoFile(), fatFile(), peFile()} {
+		elfFile(), machoFile(), fatFile(), peFile(), zipFile(t), mp4File(),
+		riff("WAVE", chunk("fmt ", make([]byte, 16)), chunk("data", make([]byte, 9))),
+		mustRead("testdata/small.db"), mustRead("testdata/small.plist")} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, d []byte) {
@@ -231,4 +234,9 @@ func FuzzFor(f *testing.F) {
 			tiles(t, m, d)
 		}
 	})
+}
+
+func mustRead(name string) []byte {
+	d, _ := os.ReadFile(name)
+	return d
 }
