@@ -465,3 +465,102 @@ func TestViewerEditFromTreeOpensAtTop(t *testing.T) {
 		t.Errorf("the editor opened on line %d, want 1", line)
 	}
 }
+
+// In a narrow window the footer leaves out its least needed keys, and keeps
+// ? help, e edit and q close to the last.
+func TestViewerFooterKeepsTheImportantKeys(t *testing.T) {
+	m := openIn(t, "data.json", `{"a": 1}`+"\n")
+	for _, width := range []int{120, 80, 60, 40} {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		footer := m.(Model).viewerFooter()
+		if w := lipgloss.Width(footer); w > width {
+			t.Errorf("at %d columns the footer is %d wide", width, w)
+		}
+		for _, want := range []string{"? help", "q close"} {
+			if !strings.Contains(footer, want) {
+				t.Errorf("at %d columns the footer lost %q: %s", width, want, footer)
+			}
+		}
+		if width >= 60 && !strings.Contains(footer, "e edit") {
+			t.Errorf("at %d columns the footer lost e edit: %s", width, footer)
+		}
+		if width >= 80 && !strings.Contains(footer, "t tree") {
+			t.Errorf("at %d columns the footer lost t tree: %s", width, footer)
+		}
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 24})
+	if footer := m.(Model).viewerFooter(); !strings.Contains(footer, "# numbers") {
+		t.Errorf("a wide window does not show every key: %s", footer)
+	}
+}
+
+// The panes' bar is one line the width of the window, whatever the path: the
+// go-to hint goes first when room runs short, then the path's front.
+func TestStatusBarFitsOneLine(t *testing.T) {
+	m := openIn(t, "data.json", `{"a":1}`+"\n")
+	m = press(t, m, "q")
+	for _, width := range []int{200, 80, 50, 30} {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		bar := m.(Model).statusBar()
+		if w, h := lipgloss.Width(bar), lipgloss.Height(bar); w != width || h != 1 {
+			t.Errorf("at %d columns the bar is %d wide and %d high", width, w, h)
+		}
+		if !strings.Contains(bar, "help") {
+			t.Errorf("at %d columns the bar lost ? help", width)
+		}
+		if width == 200 && !strings.Contains(bar, "go to") {
+			t.Errorf("a wide bar does not offer : go to")
+		}
+	}
+}
+
+// The footer offers a key only where pressing it would change something: no
+// n next before a second hit, no w wrap when every line fits, no s colour for
+// text with nothing to colour, no line numbers over a hex dump. x says which
+// view it switches to.
+func TestViewerFooterOffersOnlyWhatWorks(t *testing.T) {
+	footer := func(m tea.Model) string {
+		m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 24})
+		return m.(Model).viewerFooter()
+	}
+	check := func(name, footer string, want, unwanted []string) {
+		t.Helper()
+		for _, s := range want {
+			if !strings.Contains(footer, s) {
+				t.Errorf("%s: footer lacks %q: %s", name, s, footer)
+			}
+		}
+		for _, s := range unwanted {
+			if strings.Contains(footer, s) {
+				t.Errorf("%s: footer offers %q: %s", name, s, footer)
+			}
+		}
+	}
+
+	goFile := openIn(t, "main.go", "package main\n\nfunc main() {}\n")
+	check("short Go file", footer(goFile),
+		[]string{"/ find", "x hex", "# numbers", "s colour", "e edit"},
+		[]string{"n next", "w wrap", "x text"})
+
+	long := openIn(t, "notes.txt", strings.Repeat("word ", 60)+"\n")
+	check("long plain line", footer(long), []string{"w wrap"}, []string{"s colour"})
+
+	binary := openIn(t, "blob.bin", "\x00\x01\x02binary\x00")
+	check("binary", footer(binary), []string{"x text", "e edit"},
+		[]string{"x hex", "# numbers", "s colour", "w wrap"})
+
+	search := func(m tea.Model, query string) tea.Model {
+		m = press(t, m, "/")
+		for _, r := range query {
+			m = press(t, m, string(r))
+		}
+		mm := press(t, m, "enter").(Model)
+		mm.viewer.status = "" // the match count gives way to the keys
+		return mm
+	}
+	twice := openIn(t, "two.txt", "apple\npear\napple\n")
+	m := search(twice, "pear")
+	check("one hit", footer(m), nil, []string{"n next"})
+	m = search(twice, "apple")
+	check("two hits", footer(m), []string{"n next"}, nil)
+}
