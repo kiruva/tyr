@@ -27,6 +27,10 @@ type Map []Region
 // no longer follow the file.
 const unreadable = "(unreadable from here)"
 
+// c2pa names a C2PA manifest: a signed record of where an image came from
+// and what was done to it, which AI image makers and some cameras add.
+const c2pa = "C2PA content credentials"
+
 // labelMax is the most characters of text taken from the file itself into a
 // label: a comment or a text chunk is named, not reproduced.
 const labelMax = 40
@@ -41,7 +45,10 @@ func For(data []byte) Map {
 	return nil
 }
 
-var parsers = []func([]byte) (Map, bool){pngMap, gifMap, jpegMap}
+var parsers = []func([]byte) (Map, bool){
+	pngMap, gifMap, jpegMap, elfMap, machoMap, peMap,
+	zipMap, tarMap, mp4Map, riffMap, sqliteMap, plistMap,
+}
 
 // Starting is the regions that begin in [lo, hi): the ones a row of the dump
 // covering those bytes introduces.
