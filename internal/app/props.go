@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/kiruva/tyr/internal/filekind"
 	"github.com/kiruva/tyr/internal/fileops"
 )
 
@@ -34,6 +36,7 @@ type propsState struct {
 	name    string
 
 	info  os.FileInfo
+	kind  string // what a regular file holds, as file(1) would put it
 	link  string // symlink target, when it is one
 	owner string
 	group string
@@ -75,6 +78,9 @@ func (m *Model) openProps() tea.Cmd {
 		s.link, _ = os.Readlink(full)
 	}
 	s.owner, s.group, s.links = ownership(info)
+	if info.Mode().IsRegular() {
+		s.kind = fileKind(full, info.Size())
+	}
 
 	s.orig = fmt.Sprintf("%04o", info.Mode().Perm())
 	s.mode = newInput("644, +x", false, 10)
@@ -255,6 +261,19 @@ func symbolicMode(in string, mode uint32, isDir bool) (uint32, bool) {
 		}
 	}
 	return mode, true
+}
+
+// fileKind says what the file at path holds, from its first bytes. A file
+// that cannot be read is still a file; the dialog says no more than that.
+func fileKind(path string, size int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	head := make([]byte, min(size, filekind.HeadSize))
+	n, _ := io.ReadFull(f, head)
+	return filekind.Describe(head[:n], size)
 }
 
 // entryKind describes what the entry is, in one word.
