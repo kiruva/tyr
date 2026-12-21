@@ -256,3 +256,28 @@ func TestPropsSaysWhatAFileHolds(t *testing.T) {
 		}
 	}
 }
+
+// What more a file's bytes say goes on a details row under the type, and
+// there is no such row when there is nothing to add.
+func TestPropsDetailsRow(t *testing.T) {
+	dir := t.TempDir()
+	png := func(chunk string) []byte {
+		b := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x00\x00\x00\x00")
+		return append(b, append([]byte("\x00\x00\x00\x00"+chunk+"\x00\x00\x00\x00"), []byte("\x00\x00\x00\x00IEND\xaeB`\x82")...)...)
+	}
+	for name, body := range map[string][]byte{"made.png": png("caBX"), "plain.png": png("tEXt")} {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view := func(name string) string {
+		m := focusEntry(t, newInDir(t, dir), name)
+		return press(t, m, "i").(Model).View()
+	}
+	if v := view("made.png"); !strings.Contains(v, "details") || !strings.Contains(v, "C2PA content credentials") {
+		t.Errorf("no details row for an image with content credentials:\n%s", v)
+	}
+	if v := view("plain.png"); strings.Contains(v, "details") {
+		t.Errorf("a details row with nothing in it:\n%s", v)
+	}
+}

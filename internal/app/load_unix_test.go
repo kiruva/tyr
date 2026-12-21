@@ -39,7 +39,7 @@ func TestFileKindDoesNotWaitOnAPipe(t *testing.T) {
 		t.Skip("no named pipes here:", err)
 	}
 	done := make(chan string, 1)
-	go func() { done <- fileKind(pipe, 100) }()
+	go func() { kind, _ := fileKind(pipe, 100); done <- kind }()
 	select {
 	case got := <-done:
 		if got != "" {

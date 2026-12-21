@@ -132,7 +132,7 @@ func riff(b []byte) (string, bool) {
 	case "WAVE":
 		return wav(b), true
 	case "AVI ":
-		return "AVI video", true
+		return "AVI video" + aviSize(b), true
 	}
 	return "RIFF data", true
 }
@@ -251,9 +251,9 @@ func isoMedia(b []byte) (string, bool) {
 	case "qt  ":
 		return "QuickTime movie", true
 	case "heic", "heix", "hevc", "heim", "heis", "mif1", "msf1":
-		return "HEIC image", true
+		return "HEIC image" + isoImageSize(b), true
 	case "avif", "avis":
-		return "AVIF image", true
+		return "AVIF image" + isoImageSize(b), true
 	case "M4A ", "M4B ":
 		return "MPEG-4 audio (M4A)", true
 	case "3gp4", "3gp5", "3gp6", "3g2a":
