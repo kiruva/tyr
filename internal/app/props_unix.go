@@ -62,3 +62,9 @@ func idName(names map[string]string, id string, lookup func(string) (string, err
 	names[id] = name
 	return name
 }
+
+// openNoWait opens path for reading without waiting, as opening a named pipe
+// would, for a writer.
+func openNoWait(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+}

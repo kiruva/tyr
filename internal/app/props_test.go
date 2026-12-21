@@ -28,7 +28,7 @@ func TestPropsShowsAndChmods(t *testing.T) {
 		t.Fatalf("mode = %v, want modeProps", app.mode)
 	}
 	view := app.View()
-	for _, want := range []string{"script.sh", "file", "permissions"} {
+	for _, want := range []string{"script.sh", "sh script, ASCII text", "permissions"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the dialog does not mention %q:\n%s", want, view)
 		}
@@ -219,5 +219,40 @@ func skipWithoutUnixPerms(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no Unix permission bits")
+	}
+}
+
+// The type row says what a file holds, from its bytes, as file(1) would; a
+// directory is still a directory, and a name read out of the file cannot
+// reach the terminal as a command.
+func TestPropsSaysWhatAFileHolds(t *testing.T) {
+	dir := t.TempDir()
+	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"),
+		0, 0, 0x07, 0x80, 0, 0, 0x04, 0x38, 8, 6, 0, 0, 0)
+	gz := []byte("\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\x03evil\x1b]0;owned\x07.txt\x00")
+	for name, body := range map[string][]byte{"pic": png, "note": []byte("hei på deg\n"), "x.gz": gz} {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]string{
+		"pic":  "PNG image, 1920×1080, 8-bit RGBA",
+		"note": "UTF-8 text",
+		"sub":  "directory",
+		"x.gz": "gzip compressed data",
+	} {
+		m := focusEntry(t, newInDir(t, dir), name)
+		m = press(t, m, "i")
+		view := m.(Model).View()
+		if !strings.Contains(view, want) {
+			t.Errorf("%s: the dialog does not say %q:\n%s", name, want, view)
+		}
+		if strings.Contains(view, "\x1b]0;") {
+			t.Errorf("%s: a title-setting escape from the file reached the screen", name)
+		}
 	}
 }
