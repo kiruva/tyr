@@ -811,6 +811,9 @@ func (m *Model) resizePanes() {
 	if len(m.viewer.raw) > 0 {
 		// Wrapping and the hex dump are laid out against the width, so a resize
 		// is a re-render, not just a smaller window onto the old one.
+		if m.widthShapesLines() {
+			m.refindMatches()
+		}
 		m.refreshViewer()
 	}
 	m.editor.SetSize(m.width, compH)
