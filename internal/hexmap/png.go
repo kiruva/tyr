@@ -18,7 +18,7 @@ func pngMap(d []byte) (Map, bool) {
 	b := builder{size: len(d)}
 	b.add(0, 8, "PNG signature")
 
-	for off := 8; off < len(d); {
+	for off := 8; off < len(d) && !b.done; {
 		if len(d)-off < 12 {
 			return b.broken(off), true
 		}

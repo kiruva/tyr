@@ -45,14 +45,15 @@ type riffWalker struct {
 	bo       binary.ByteOrder
 	b        builder
 	byteRate uint32 // a WAV's, from its fmt chunk, for how long its data plays
-	chunks   int
 }
 
 func (w *riffWalker) walk(lo, hi, depth int) {
 	d := w.d
 	for off := lo; off < hi; {
-		w.chunks++
-		if hi-off < 8 || w.chunks > maxParts {
+		if w.b.done {
+			return
+		}
+		if hi-off < 8 {
 			if allZero(d[off:hi]) {
 				w.b.add(off, hi, "padding, "+byteCount(hi-off))
 			} else {

@@ -31,6 +31,15 @@ const unreadable = "(unreadable from here)"
 // and what was done to it, which AI image makers and some cameras add.
 const c2pa = "C2PA content credentials"
 
+// maxRegions caps a map. Every region costs memory for as long as the file
+// is open, and a crafted file of nothing but tiny parts — a JPEG of 2-byte
+// markers, say — would otherwise have millions. Past the cap, the rest of
+// the file is one region.
+const maxRegions = 100_000
+
+// tooMany labels that last region.
+const tooMany = "the rest: too many parts to name"
+
 // labelMax is the most characters of text taken from the file itself into a
 // label: a comment or a text chunk is named, not reproduced.
 const labelMax = 40
@@ -71,18 +80,26 @@ func (m Map) Covering(off int) (Region, bool) {
 }
 
 // builder collects regions as a parser walks, and ends the map cleanly when
-// the file stops making sense.
+// the file stops making sense or has more parts than a map holds.
 type builder struct {
 	m    Map
 	size int
+	done bool // the map is full: its last region runs to the end of the file
 }
 
-// add records [start, end) as label, clipped to the file.
+// add records [start, end) as label, clipped to the file. Once the map is
+// full it ignores the rest, so a parser's loop should stop on b.done.
 func (b *builder) add(start, end int, label string) {
 	end = min(end, b.size)
-	if start < end {
-		b.m = append(b.m, Region{start, end, label})
+	if b.done || start >= end {
+		return
 	}
+	if len(b.m) == maxRegions-1 {
+		b.m = append(b.m, Region{start, b.size, tooMany})
+		b.done = true
+		return
+	}
+	b.m = append(b.m, Region{start, end, label})
 }
 
 // broken ends the map at off: the rest of the file is one region saying it

@@ -120,11 +120,13 @@ func readZipDir(d []byte) *zipDir {
 	// record points at.
 	if loc := eocd - 20; loc >= 0 && string(d[loc:loc+4]) == "PK\x06\x07" {
 		z.parts = append(z.parts, Region{loc, eocd, "ZIP64 end locator"})
-		if at := le.Uint64(d[loc+8:]); at+56 <= uint64(loc) && string(d[at:at+4]) == "PK\x06\x06" {
-			r := d[at:]
+		// at comes from the file: it is checked by subtracting from loc, as
+		// at+56 could wrap round past 2^64 and pass.
+		if at := le.Uint64(d[loc+8:]); at <= uint64(loc) && uint64(loc)-at >= 56 && string(d[at:at+4]) == "PK\x06\x06" {
+			r := d[at:loc]
 			count, cdSize, cdOff = le.Uint64(r[32:]), le.Uint64(r[40:]), le.Uint64(r[48:])
-			if end := at + 12 + le.Uint64(r[4:]); end <= uint64(loc) && end > at {
-				z.parts = append(z.parts, Region{int(at), int(end), "ZIP64 end of central directory"})
+			if n := le.Uint64(r[4:]); n >= 44 && n <= uint64(len(r))-12 {
+				z.parts = append(z.parts, Region{int(at), int(at) + 12 + int(n), "ZIP64 end of central directory"})
 			}
 		}
 	}

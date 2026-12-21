@@ -12,6 +12,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/kiruva/tyr/internal/hexmap"
 )
 
 // pngInViewer opens a PNG of noise, big enough for its image data to run
@@ -73,7 +75,7 @@ func TestHexNotesNameThePartOnTop(t *testing.T) {
 	m = press(t, m, "j")
 	m = press(t, m, "j")
 	first := strings.SplitN(m.(Model).viewerBody(), "\n", 2)[0]
-	if !strings.Contains(first, ", continued") {
+	if !strings.Contains(first, "% into IDAT") {
 		t.Errorf("the top row does not say what it is inside: %q", first)
 	}
 }
@@ -95,5 +97,43 @@ func TestHexNotesOnlyForKnownFormats(t *testing.T) {
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 20})
 	if body := m.(Model).viewerBody(); strings.ContainsAny(body, "▸│") {
 		t.Errorf("notes for noise:\n%s", body)
+	}
+}
+
+// On the top row, a part that began above is named even when another begins
+// later in the same row.
+func TestHexNotesNameThePartOnTopBeforeANewOne(t *testing.T) {
+	m := pngInViewer(t, 160)
+	// The PNG signature and IHDR (8 + 25 bytes) end in row 2, where the
+	// image data begins: scrolled to row 2, the top row starts inside IHDR.
+	m = press(t, m, "j")
+	m = press(t, m, "j")
+	first := strings.SplitN(m.(Model).viewerBody(), "\n", 2)[0]
+	if !strings.Contains(first, "% into IHDR") || !strings.Contains(first, " · ▸ IDAT") {
+		t.Errorf("the top row does not name both parts: %q", first)
+	}
+}
+
+// The top row's position in its part counts up as the dump scrolls through.
+func TestHexNotesSayHowFarIn(t *testing.T) {
+	big := hexmap.Region{Start: 8, End: 1608, Label: "big"} // rows 0 to 100
+	m := Model{viewer: viewerState{regions: hexmap.Map{
+		{Start: 0, End: 8, Label: "a"}, big, {Start: 1608, End: 1700, Label: "c"},
+	}}}
+	for _, c := range []struct {
+		row  int
+		want string
+	}{
+		{1, "│ <1% into big"},
+		{50, "│ 49% into big"},
+		{99, "│ 98% into big"},
+		{100, "│ 99% into big · ▸ c"}, // c begins halfway through the row
+	} {
+		if got := m.hexNote(c.row, true); got != c.want {
+			t.Errorf("row %d: %q, want %q", c.row, got, c.want)
+		}
+		if got := m.hexNote(c.row, false); strings.Contains(got, "into") {
+			t.Errorf("row %d, not on top: %q", c.row, got)
+		}
 	}
 }

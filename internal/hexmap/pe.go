@@ -14,16 +14,15 @@ func peMap(d []byte) (Map, bool) {
 	if !bytes.HasPrefix(d, []byte("MZ")) {
 		return nil, false
 	}
-	b := builder{size: len(d)}
 	if len(d) < 64 {
-		return b.broken(0), true
+		return nil, false
 	}
 	le := binary.LittleEndian
 	pe := int(le.Uint32(d[0x3c:]))
 	if pe < 64 || pe > len(d)-24 || string(d[pe:pe+4]) != "PE\x00\x00" {
-		// A DOS program, or not one: the header is all that can be said.
-		b.add(0, 64, "DOS header")
-		return b.broken(64), true
+		// Text can start with MZ too: without a PE header, nothing says this
+		// is a program, so it is left to the other formats.
+		return nil, false
 	}
 
 	nsections := int(le.Uint16(d[pe+6:]))

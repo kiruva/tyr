@@ -18,7 +18,7 @@ func jpegMap(d []byte) (Map, bool) {
 	b.add(0, 2, "SOI start of image")
 
 	scan := 0
-	for off := 2; off < len(d); {
+	for off := 2; off < len(d) && !b.done; {
 		// A marker may be padded with any number of FF bytes before it; they
 		// go with the segment they lead to.
 		start := off

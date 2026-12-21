@@ -26,6 +26,9 @@ func layout(size int, parts []Region, gap func(lo, hi int) string) Map {
 		if p.Start >= p.End {
 			continue
 		}
+		if len(m) >= maxRegions-2 { // room for a gap and the part, or the end
+			return append(m, Region{at, size, tooMany})
+		}
 		if p.Start > at {
 			m = append(m, Region{at, p.Start, gap(at, p.Start)})
 		}

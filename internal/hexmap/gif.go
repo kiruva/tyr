@@ -31,7 +31,7 @@ func gifMap(d []byte) (Map, bool) {
 	}
 
 	frame := 0
-	for off < len(d) {
+	for off < len(d) && !b.done {
 		switch d[off] {
 		case 0x3b:
 			b.add(off, off+1, "trailer")

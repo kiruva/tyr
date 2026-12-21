@@ -115,12 +115,17 @@ func plistObject(o []byte, refSize int) (int, string, bool) {
 		}
 	case 0x3:
 		if marker == 0x33 && fits(8) {
+			// Seconds from 2001, as a float. A time.Duration would end 292
+			// years out, so the seconds go to time.Unix whole; years past
+			// 9999 do not print as dates.
 			s := math.Float64frombits(be.Uint64(o[1:]))
-			if s > -1e11 && s < 1e11 {
-				when := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(s * float64(time.Second)))
+			const from1970 = 978307200 // 2001-01-01 in Unix time
+			if s > -6e10 && s < 2.5e11 {
+				whole := math.Floor(s)
+				when := time.Unix(from1970+int64(whole), int64((s-whole)*1e9)).UTC()
 				return 9, "date " + when.Format("2006-01-02 15:04:05") + " UTC", true
 			}
-			return 9, "date", true
+			return 9, "date, out of range", true
 		}
 	case 0x4:
 		if n, ok := length(); ok && fits(n) {

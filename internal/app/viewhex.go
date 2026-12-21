@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kiruva/tyr/internal/hexmap"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -159,7 +160,8 @@ const hexNotesWidth = 100
 // hexNote is what row n of the dump says about the file's structure: the
 // parts that begin in it, each with ▸, or │ when it is inside a part that
 // began above. On the top row of the window, first says which part that is,
-// since its ▸ has scrolled away.
+// since its ▸ has scrolled away, and how far into it the row is: a big part
+// fills page after page, and the number moving shows the note is not stuck.
 func (m Model) hexNote(n int, first bool) string {
 	lo := n * hexBytesPerLine
 	starting := m.viewer.regions.Starting(lo, lo+hexBytesPerLine)
@@ -169,7 +171,7 @@ func (m Model) hexNote(n int, first bool) string {
 		case !ok:
 			return ""
 		case first && r.Start < lo:
-			return "│ " + r.Label + ", continued"
+			return "│ " + into(r, lo) + r.Label
 		}
 		return "│"
 	}
@@ -178,10 +180,23 @@ func (m Model) hexNote(n int, first bool) string {
 		labels[i] = "▸ " + r.Label
 	}
 	note := strings.Join(labels, " · ")
-	if starting[0].Start > lo {
-		note = "│ " + note // the row starts inside the part before
+	if starting[0].Start > lo { // the row starts inside the part before
+		if r, ok := m.viewer.regions.Covering(lo); ok && first {
+			return "│ " + into(r, lo) + r.Label + " · " + note
+		}
+		note = "│ " + note
 	}
 	return note
+}
+
+// into says how far into r byte off is, as "54% into ": first in the note, so
+// a narrow window cuts the label rather than the number.
+func into(r hexmap.Region, off int) string {
+	pct := (off - r.Start) * 100 / (r.End - r.Start) // under 100: off is inside r
+	if pct < 1 {
+		return "<1% into "
+	}
+	return strconv.Itoa(pct) + "% into "
 }
 
 // textLines splits the file into lines the first time they are wanted: a

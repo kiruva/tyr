@@ -22,7 +22,7 @@ func machoMap(d []byte) (Map, bool) {
 	if _, _, ok := machoKind(d); !ok {
 		return nil, false
 	}
-	return layout(len(d), machoParts(d, 0, len(d)), gapNamer(d, machoSegments(d, 0, len(d)))), true
+	return layout(len(d), machoParts(d, 0, len(d), machoBudget), gapNamer(d, machoSegments(d, 0, len(d)))), true
 }
 
 // machoKind says whether d starts a thin Mach-O file, and how to read it.
@@ -59,6 +59,7 @@ func fatMap(d []byte) (Map, bool) {
 	}
 	parts := []Region{{0, end, "universal header, " + counted(int(n), "architecture", "architectures")}}
 	var segments []Region
+	mapped := map[int]bool{} // a slice listed twice is mapped once
 	for i := range int(n) {
 		e := d[8+i*entry:]
 		var off, size uint64
@@ -70,18 +71,29 @@ func fatMap(d []byte) (Map, bool) {
 		// A slice is checked against what was read, which may stop short of
 		// the end of the file: its parts are clipped to that.
 		lo, hi := int(min(off, uint64(len(d)))), int(min(off+size, uint64(len(d))))
-		if off+size < off || lo >= hi {
+		if off+size < off || lo >= hi || mapped[lo] {
 			continue
 		}
-		parts = append(parts, machoParts(d, lo, hi)...)
-		segments = append(segments, machoSegments(d, lo, hi)...)
+		mapped[lo] = true
+		parts = append(parts, machoParts(d, lo, hi, machoBudget-len(parts))...)
+		if len(segments) < maxParts {
+			segments = append(segments, machoSegments(d, lo, hi)...)
+		}
 	}
 	return layout(len(d), parts, gapNamer(d, segments)), true
 }
 
+// machoBudget is the most parts a Mach-O file, all its architectures
+// together, may list: each segment command can list sections of its own, so
+// a cap per table alone would allow millions.
+const machoBudget = 4 * maxParts
+
 // machoParts is the parts of the thin Mach-O file at d[base:end], placed where
-// they are in d.
-func machoParts(d []byte, base, end int) []Region {
+// they are in d: at most budget of them.
+func machoParts(d []byte, base, end, budget int) []Region {
+	if budget <= 0 {
+		return nil
+	}
 	f := d[base:end]
 	bo, is64, ok := machoKind(f)
 	if !ok || len(f) < 28 {
@@ -100,11 +112,14 @@ func machoParts(d []byte, base, end int) []Region {
 	parts = append(parts, Region{base + hdr, base + cmdsEnd, "load commands, " + counted(int(ncmds), "command", "commands")})
 
 	add := func(off, size uint64, label string) {
+		if len(parts) >= budget {
+			return
+		}
 		if lo, hi, ok := span(off, size, len(f)); ok && hi > lo {
 			parts = append(parts, Region{base + lo, base + hi, label})
 		}
 	}
-	for off, i := hdr, uint32(0); i < min(ncmds, maxParts) && off+8 <= cmdsEnd; i++ {
+	for off, i := hdr, uint32(0); i < min(ncmds, maxParts) && off+8 <= cmdsEnd && len(parts) < budget; i++ {
 		cmd, size := bo.Uint32(f[off:]), int(bo.Uint32(f[off+4:]))
 		if size < 8 || off+size > cmdsEnd {
 			break
@@ -113,7 +128,9 @@ func machoParts(d []byte, base, end int) []Region {
 		switch cmd {
 		case 0x19, 0x1: // LC_SEGMENT_64, LC_SEGMENT: their sections
 			for _, s := range machoSections(c, bo, cmd == 0x19) {
-				add(s.off, s.size, "section "+s.name+", "+byteCount(int(s.size)))
+				if _, _, ok := span(s.off, s.size, len(f)); ok && len(parts) < budget {
+					add(s.off, s.size, "section "+s.name()+", "+byteCount(int(s.size)))
+				}
 			}
 		case 0x2: // LC_SYMTAB
 			if len(c) >= 24 {
@@ -159,8 +176,14 @@ var linkeditData = map[uint32]string{
 }
 
 type machoSection struct {
-	name      string
+	seg, sect []byte // fixed-width fields, NUL-padded
 	off, size uint64
+}
+
+// name is the section's name as segment,section; only made for the sections
+// that are mapped, as a file can list hundreds of thousands that are not.
+func (s machoSection) name() string {
+	return fixedName(s.seg) + "," + fixedName(s.sect)
 }
 
 // machoSections is a segment command's sections that have bytes in the file.
@@ -187,8 +210,7 @@ func machoSections(c []byte, bo binary.ByteOrder, is64 bool) []machoSection {
 		case 0x1, 0xc, 0x12: // zero-filled: in memory, not in the file
 			continue
 		}
-		name := fixedName(s[16:32]) + "," + fixedName(s[:16])
-		out = append(out, machoSection{name, off, size})
+		out = append(out, machoSection{s[16:32], s[:16], off, size})
 	}
 	return out
 }

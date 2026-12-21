@@ -42,7 +42,8 @@ func elfMap(d []byte) (Map, bool) {
 	shentsize, shnum := uint64(bo.Uint16(d[at+4:])), uint64(bo.Uint16(d[at+6:]))
 	shstrndx := uint64(bo.Uint16(d[at+8:]))
 
-	parts := []Region{{0, ehsize, elfHeaderLabel(d, bo, is64)}}
+	parts := []Region{{0, ehsize, ""}}
+	pie := false
 
 	// An entry must hold the fields read from it, whatever size the header
 	// claims entries are.
@@ -66,6 +67,7 @@ func elfMap(d []byte) (Map, bool) {
 			if s, t, ok := span(off, size, len(d)); ok && t > s {
 				segments = append(segments, Region{s, t, "segment " + elfSegmentName(typ, flags)})
 			}
+			pie = pie || typ == 3 // PT_INTERP: it names a loader, so it is a program
 		}
 	}
 
@@ -105,15 +107,22 @@ func elfMap(d []byte) (Map, bool) {
 			parts = append(parts, Region{s, t, "section " + name + ", " + byteCount(t-s)})
 		}
 	}
+	parts[0].Label = elfHeaderLabel(d, bo, is64, pie)
 	return layout(len(d), parts, gapNamer(d, segments)), true
 }
 
-func elfHeaderLabel(d []byte, bo binary.ByteOrder, is64 bool) string {
+// elfHeaderLabel names the file from its header. A program built to load
+// anywhere (PIE, as Linux distributions build them) has the type of a shared
+// library; interp says it names a program loader, which a library does not.
+func elfHeaderLabel(d []byte, bo binary.ByteOrder, is64, interp bool) string {
 	bits := "32-bit"
 	if is64 {
 		bits = "64-bit"
 	}
 	kind := map[uint16]string{1: "object", 2: "executable", 3: "shared object", 4: "core dump"}[bo.Uint16(d[16:])]
+	if kind == "shared object" && interp {
+		kind = "executable (PIE)"
+	}
 	s := "ELF header, " + bits
 	if kind != "" {
 		s += " " + kind

@@ -288,7 +288,6 @@ func TestBrokenExecutables(t *testing.T) {
 		"elf cut later": elfFile()[:200],
 		"macho cut":     machoFile()[:100],
 		"fat cut":       fatFile()[:500],
-		"pe no header":  badPE,
 		"pe cut":        peFile()[:400],
 	} {
 		m := For(d)
@@ -300,6 +299,31 @@ func TestBrokenExecutables(t *testing.T) {
 	}
 	if m := For(lying); strings.Contains(labels(m), "section headers") {
 		t.Errorf("section headers a terabyte in were mapped: %s", labels(m))
+	}
+	if m := For(badPE); m != nil {
+		t.Errorf("MZ without a PE header was taken for a program: %s", labels(m))
+	}
+}
+
+// Text that happens to start with MZ is not a program.
+func TestMZTextIsNotAProgram(t *testing.T) {
+	text := []byte("MZ is how this note starts, and nothing in it is a program." + strings.Repeat(" more text", 20))
+	if m := For(text); m != nil {
+		t.Errorf("text mapped as %s", labels(m))
+	}
+}
+
+// A position-independent program (how Linux distributions build them) has
+// a shared library's type, and a PT_INTERP header naming its loader.
+func TestELFPIE(t *testing.T) {
+	d := elfFile()
+	put(d, 16, uint16(3)) // ET_DYN
+	if got := For(d)[0].Label; got != "ELF header, 64-bit shared object, x86-64" {
+		t.Errorf("a library: %q", got)
+	}
+	put(d, 64, uint32(3)) // the one program header is PT_INTERP
+	if got := For(d)[0].Label; got != "ELF header, 64-bit executable (PIE), x86-64" {
+		t.Errorf("a PIE program: %q", got)
 	}
 }
 

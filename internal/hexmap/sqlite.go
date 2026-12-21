@@ -77,8 +77,11 @@ type sqliteObject struct {
 
 // page is page n's bytes, or nil if the viewer does not hold all of it.
 func (s *sqliteDB) page(n int) []byte {
+	if n < 1 || n > len(s.d)/s.pageSize {
+		return nil
+	}
 	lo := (n - 1) * s.pageSize
-	if n < 1 || lo+s.pageSize > len(s.d) || lo < 0 {
+	if lo+s.pageSize > len(s.d) {
 		return nil
 	}
 	return s.d[lo : lo+s.pageSize]
@@ -206,8 +209,13 @@ func (s *sqliteDB) freePages(trunk int) {
 func (s *sqliteDB) schema() []sqliteObject {
 	var out []sqliteObject
 	var leaves []int
+	seen := map[int]bool{} // a page may point back at itself, or at a page above it
 	var walk func(n, depth int)
 	walk = func(n, depth int) {
+		if seen[n] {
+			return
+		}
+		seen[n] = true
 		pg, hdr, ok := s.btree(n)
 		if !ok || depth > 10 || len(leaves) > 1000 {
 			return

@@ -30,15 +30,16 @@ type mp4Walker struct {
 	d      []byte
 	b      builder
 	tracks int
-	boxes  int
 }
 
 // walk names the boxes in d[lo:hi], at nesting depth.
 func (w *mp4Walker) walk(lo, hi, depth int) {
 	d := w.d
 	for off := lo; off < hi; {
-		w.boxes++
-		if hi-off < 8 || w.boxes > maxParts {
+		if w.b.done {
+			return
+		}
+		if hi-off < 8 {
 			w.b.add(off, hi, unreadable)
 			return
 		}

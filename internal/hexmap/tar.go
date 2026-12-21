@@ -16,7 +16,7 @@ func tarMap(d []byte) (Map, bool) {
 	}
 	b := builder{size: len(d)}
 	longName := ""
-	for off, n := 0, 0; off < len(d) && n < maxParts*4; n++ {
+	for off := 0; off < len(d) && !b.done; {
 		if len(d)-off < 512 {
 			return b.broken(off), true
 		}

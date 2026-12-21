@@ -1176,7 +1176,9 @@ The dump is written a screen at a time as you scroll, never all at once, so even
 **In a window 100 columns or wider, the dump says what it is looking at.** For a PNG, GIF or
 JPEG a column beside the bytes names each part of the file where it begins — `▸ IHDR
 1920×1080 8-bit RGBA`, `▸ APP1 Exif metadata, 200 bytes`, `▸ frame 2, 16×8 at 0,0` — and marks
-the rows inside it with `│`; the top row says which part it is in when that began further up.
+the rows inside it with `│`. When a part began further up, the top row says which part it is
+and how far into it you are — `│ 54% into IDAT image data, 1,995,408 bytes` — so the number
+counts up as you page through a big one.
 Bytes after the end of the image are named too, since that is where things get hidden.
 
 Programs get the same: Linux and other ELF files, macOS Mach-O files (a universal binary's
