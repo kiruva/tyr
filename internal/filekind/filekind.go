@@ -26,6 +26,11 @@ func Describe(head []byte, size int64) string {
 	}
 	for _, f := range formats {
 		if s, ok := f(head); ok {
+			if weakSignature(head) {
+				if t, isText := text(head, int64(len(head)) == size); isText {
+					return t // a note that starts "MZ", "ID3" or "RIFF" is still a note
+				}
+			}
 			return s
 		}
 	}
@@ -42,6 +47,14 @@ var formats = []func([]byte) (string, bool){
 	pdf, zipBased, tarball, compressed, sqlite,
 	elf, machO, pe, wasm,
 	flac, ogg, mp3, matroska, fonts, macFiles,
+}
+
+// weakSignature reports whether b starts with a signature plain text could
+// start with too: two or four letters. The formats themselves never read as
+// text — their headers hold zero bytes and binary sizes — so text that
+// starts that way is text.
+func weakSignature(b []byte) bool {
+	return sig(b, "MZ") || sig(b, "ID3") || sig(b, "RIFF")
 }
 
 // sig reports whether b starts with s.
@@ -284,28 +297,33 @@ func zipBased(b []byte) (string, bool) {
 	name := string(b[30 : 30+nameLen])
 	switch {
 	case name == "mimetype":
-		start := 30 + nameLen + extraLen
+		// extraLen is the file's word, and a cut-off file's can point past
+		// what was read.
+		start := min(30+nameLen+extraLen, len(b))
 		mime := string(b[start:min(start+80, len(b))])
-		for prefix, kind := range map[string]string{
-			"application/epub+zip":                            "EPUB e-book",
-			"application/vnd.oasis.opendocument.text":         "OpenDocument text",
-			"application/vnd.oasis.opendocument.spreadsheet":  "OpenDocument spreadsheet",
-			"application/vnd.oasis.opendocument.presentation": "OpenDocument presentation",
+		for _, k := range []struct{ prefix, kind string }{
+			{"application/epub+zip", "EPUB e-book"},
+			{"application/vnd.oasis.opendocument.text", "OpenDocument text"},
+			{"application/vnd.oasis.opendocument.spreadsheet", "OpenDocument spreadsheet"},
+			{"application/vnd.oasis.opendocument.presentation", "OpenDocument presentation"},
 		} {
-			if strings.HasPrefix(mime, prefix) {
-				return kind, true
+			if strings.HasPrefix(mime, k.prefix) {
+				return k.kind, true
 			}
 		}
 	case name == "[Content_Types].xml" || strings.HasPrefix(name, "_rels/") || strings.HasPrefix(name, "docProps/"):
-		// The parts themselves come later; which one is the clue.
-		for part, kind := range map[string]string{
-			"word/": "Word document (docx)", "xl/": "Excel spreadsheet (xlsx)", "ppt/": "PowerPoint presentation (pptx)",
+		// The parts themselves come later; which one is the clue. A file
+		// with more than one goes by the one named first, so the answer is
+		// the same every time.
+		kind, first := "Office Open XML document", -1
+		for _, k := range []struct{ part, kind string }{
+			{"word/", "Word document (docx)"}, {"xl/", "Excel spreadsheet (xlsx)"}, {"ppt/", "PowerPoint presentation (pptx)"},
 		} {
-			if bytes.Contains(b, []byte(part)) {
-				return kind, true
+			if at := bytes.Index(b, []byte(k.part)); at >= 0 && (first < 0 || at < first) {
+				kind, first = k.kind, at
 			}
 		}
-		return "Office Open XML document", true
+		return kind, true
 	case name == "META-INF/MANIFEST.MF" || name == "META-INF/":
 		return "Java archive (jar)", true
 	case name == "AndroidManifest.xml":
@@ -370,11 +388,42 @@ func elf(b []byte) (string, bool) {
 	if kind == "" {
 		kind = "file"
 	}
+	if kind == "shared object" && elfInterp(b, bo, b[4] == 2) {
+		kind = "executable (PIE)"
+	}
 	s := strings.TrimSpace("ELF " + bits + " " + kind)
 	if arch := elfMachines[bo.Uint16(b[18:])]; arch != "" {
 		s += ", " + arch
 	}
 	return s, true
+}
+
+// elfInterp reports whether the program headers, as far as b holds them,
+// include PT_INTERP. A program built to load anywhere (PIE, as Linux
+// distributions build them) has a shared library's type; that it names a
+// program loader is what tells it apart.
+func elfInterp(b []byte, bo binary.ByteOrder, is64 bool) bool {
+	var phoff uint64
+	at := 42 // phentsize, phnum
+	switch {
+	case is64 && len(b) >= 64:
+		phoff, at = bo.Uint64(b[32:]), 54
+	case !is64 && len(b) >= 52:
+		phoff = uint64(bo.Uint32(b[28:]))
+	default:
+		return false
+	}
+	size, n := uint64(bo.Uint16(b[at:])), uint64(bo.Uint16(b[at+2:]))
+	for i := uint64(0); i < n && size >= 8; i++ {
+		e := phoff + i*size
+		if e > uint64(len(b))-4 || e < phoff {
+			return false
+		}
+		if bo.Uint32(b[e:]) == 3 {
+			return true
+		}
+	}
+	return false
 }
 
 var elfMachines = map[uint16]string{

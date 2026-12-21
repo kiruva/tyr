@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // v on a named pipe used to open it for reading, which waits for a writer that
@@ -27,5 +28,24 @@ func TestViewRefusesAPipe(t *testing.T) {
 		if app.mode != modeNormal || !strings.Contains(app.errText, "not a regular file") {
 			t.Errorf("%s: mode = %v errText = %q, want it refused", key, app.mode, app.errText)
 		}
+	}
+}
+
+// A file swapped for a named pipe after it was looked at: the info dialog's
+// look at what it holds must not wait for a writer.
+func TestFileKindDoesNotWaitOnAPipe(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	done := make(chan string, 1)
+	go func() { done <- fileKind(pipe, 100) }()
+	select {
+	case got := <-done:
+		if got != "" {
+			t.Errorf("a pipe was named %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("fileKind is waiting on the pipe")
 	}
 }

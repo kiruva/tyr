@@ -266,11 +266,18 @@ func symbolicMode(in string, mode uint32, isDir bool) (uint32, bool) {
 // fileKind says what the file at path holds, from its first bytes. A file
 // that cannot be read is still a file; the dialog says no more than that.
 func fileKind(path string, size int64) string {
-	f, err := os.Open(path)
+	// The entry was a file when it was looked at, but it can be swapped for
+	// a named pipe since; opening one waits for a writer, and the dialog
+	// would wait with it. So the open does not wait, and what was opened is
+	// checked again.
+	f, err := openNoWait(path)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
 	head := make([]byte, min(size, filekind.HeadSize))
 	n, _ := io.ReadFull(f, head)
 	return filekind.Describe(head[:n], size)
