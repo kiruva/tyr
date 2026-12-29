@@ -32,6 +32,11 @@ func (m Model) renderProps() string {
 		"",
 		propsRow("type", kind),
 	}
+	// What more the file's bytes say, on a row of its own so the type row
+	// stays short; a row only when there is something to say.
+	if s.details != "" {
+		lines = append(lines, propsRow("details", ui.TruncHead(termsafe.Line(s.details), contentWidth-propsLabelW)))
+	}
 
 	if s.link != "" {
 		lines = append(lines, propsRow("links to", ui.TruncTail(s.link, contentWidth-propsLabelW)))

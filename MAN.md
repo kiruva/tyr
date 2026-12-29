@@ -787,6 +787,20 @@ page sources, vCards and the like — and so do escape sequences and very long l
 that can only be guessed at, such as CSV, YAML or which language some code is in, are not. It is tyr's own reading, not the
 `file` command, so it works the same on every system and costs nothing to have.
 
+When the bytes say more than the type, a **details** row under it says it, kept to one line:
+
+| For | Details says |
+|---|---|
+| PNG, JPEG, WebP | `C2PA content credentials` — a signed record of where the image came from, which AI image makers and some cameras add — and `Exif metadata` for a JPEG |
+| WAV, AVI | how long it plays; an AVI's frame count |
+| SQLite | pages and page size, and the tables, indexes and views when the schema fits on its first page |
+| Linux programs | `statically linked` or `dynamically linked` |
+| macOS and Windows programs | `signed`; for Windows, how much is appended after the program — an installer's payload, as a rule |
+
+HEIC, AVIF and AVI files also get their size on the type row. All of this comes from the first
+64 KB, the same as the type: what a file keeps further in — a WebP's credentials after its image
+data, say — is left to the hex view's notes column (`v`, then `x`).
+
 The permissions field takes octal — `644`, `755`, `0600` — or chmod's symbolic form — `+x`,
 `u+x`, `go-w`, `a=r`, `u+rw,g-w` — worked out from what the entry has now; no `u`/`g`/`o`
 means everyone. As soon as the value changes something, the field shows what it comes to

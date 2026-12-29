@@ -35,12 +35,13 @@ type propsState struct {
 	path    string
 	name    string
 
-	info  os.FileInfo
-	kind  string // what a regular file holds, as file(1) would put it
-	link  string // symlink target, when it is one
-	owner string
-	group string
-	links uint64
+	info    os.FileInfo
+	kind    string // what a regular file holds, as file(1) would put it
+	details string // and what more there is to say about it, or ""
+	link    string // symlink target, when it is one
+	owner   string
+	group   string
+	links   uint64
 
 	mode      textinput.Model // octal permissions, editable
 	orig      string          // what the mode field started as
@@ -79,7 +80,7 @@ func (m *Model) openProps() tea.Cmd {
 	}
 	s.owner, s.group, s.links = ownership(info)
 	if info.Mode().IsRegular() {
-		s.kind = fileKind(full, info.Size())
+		s.kind, s.details = fileKind(full, info.Size())
 	}
 
 	s.orig = fmt.Sprintf("%04o", info.Mode().Perm())
@@ -265,22 +266,22 @@ func symbolicMode(in string, mode uint32, isDir bool) (uint32, bool) {
 
 // fileKind says what the file at path holds, from its first bytes. A file
 // that cannot be read is still a file; the dialog says no more than that.
-func fileKind(path string, size int64) string {
+func fileKind(path string, size int64) (kind, details string) {
 	// The entry was a file when it was looked at, but it can be swapped for
 	// a named pipe since; opening one waits for a writer, and the dialog
 	// would wait with it. So the open does not wait, and what was opened is
 	// checked again.
 	f, err := openNoWait(path)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer f.Close()
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return ""
+		return "", ""
 	}
 	head := make([]byte, min(size, filekind.HeadSize))
 	n, _ := io.ReadFull(f, head)
-	return filekind.Describe(head[:n], size)
+	return filekind.Describe(head[:n], size), filekind.Details(head[:n], size)
 }
 
 // entryKind describes what the entry is, in one word.
