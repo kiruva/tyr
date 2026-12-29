@@ -9,3 +9,9 @@ import "os"
 func ownership(os.FileInfo) (owner, group string, links uint64) {
 	return "", "", 0
 }
+
+// openNoWait opens path for reading. A Windows named pipe lives apart from
+// the file system's paths, so a file cannot turn into one; a plain open does.
+func openNoWait(path string) (*os.File, error) {
+	return os.Open(path)
+}

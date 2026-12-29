@@ -8,6 +8,7 @@ import (
 
 	"github.com/kiruva/tyr/internal/fsutil"
 	"github.com/kiruva/tyr/internal/pane"
+	"github.com/kiruva/tyr/internal/termsafe"
 	"github.com/kiruva/tyr/internal/ui"
 )
 
@@ -19,11 +20,17 @@ func (m Model) renderProps() string {
 	s := m.props
 	info := s.info
 
+	// A regular file says what it holds, from its own bytes. A name the file
+	// carries (a gzip's, say) goes to the screen with it, so it is made safe.
+	kind := entryKind(info)
+	if s.kind != "" {
+		kind = ui.TruncHead(termsafe.Line(s.kind), contentWidth-propsLabelW)
+	}
 	lines := []string{
 		ui.DialogTitle.Render(ui.TruncTail(s.name, contentWidth)),
 		ui.Faint.Render(ui.TruncTail(fsutil.Tilde(s.path), contentWidth)),
 		"",
-		propsRow("type", entryKind(info)),
+		propsRow("type", kind),
 	}
 
 	if s.link != "" {

@@ -765,7 +765,7 @@ Comparing is local: transfer files across first, and unpack an archive before co
 │   deploy.sh                                              │
 │   /home/kim/src/tyr/deploy.sh                            │
 │                                                          │
-│   type        file                                       │
+│   type        bash script, ASCII text                    │
 │   size        4.2KB  (4302 bytes)                        │
 │   modified    2026-08-24 15:04:11                        │
 │   owner       kim:staff                                  │
@@ -776,6 +776,16 @@ Comparing is local: transfer files across first, and unpack an archive before co
 │    enter  apply     esc  close                           │
 ╰──────────────────────────────────────────────────────────╯
 ```
+
+For a file, the type says what it holds, read from its first bytes the way `file` reads them:
+`PNG image, 1920×1080, 8-bit RGBA`, `Mach-O universal binary: x86_64, arm64e`, `UTF-8 text,
+CRLF line endings`, `Word document (docx)`. tyr knows the common images, sound and video,
+documents, archives, executables, fonts and text by their signatures, with a detail or two
+where the header gives it away; anything else is `data`. Text that announces what it is gets
+named too — keys and certificates (`OpenSSH private key`), JSON, diffs, property lists, man
+page sources, vCards and the like — and so do escape sequences and very long lines. Formats
+that can only be guessed at, such as CSV, YAML or which language some code is in, are not. It is tyr's own reading, not the
+`file` command, so it works the same on every system and costs nothing to have.
 
 The permissions field takes octal — `644`, `755`, `0600` — or chmod's symbolic form — `+x`,
 `u+x`, `go-w`, `a=r`, `u+rw,g-w` — worked out from what the entry has now; no `u`/`g`/`o`
